@@ -1,0 +1,23 @@
+{
+  "Enabled": true,
+  "RandomPointCount": 4000,
+  "HardLimit": 4500,
+  "FillSpacing": 5,
+  "EdgeInset": 12,
+  "EnemiesPerFolder": 4,
+  "CreaturesPerFolder": 2,
+  "ActiveEnemyLimit": 24,
+  "ActiveCreatureLimit": 32,
+  "SpawnAttemptsPerTick": 1,
+  "MinimumSpawnIntervalSeconds": 3,
+  "DisableEncounterDynamics": false,
+  "MapEdgeHillHeight": 60,
+  "MapEdgeHillWidth": 220,
+  "MapEdgeHillCrestInset": 55,
+  "BiomeRegionSize": 480,
+  "HarvestableTreesPerChunk": 16,
+  "LandmarkCount": 18,
+  "LandmarkSpacing": 300,
+  "EnableForestCave": false,
+  "EnableForestLake": true
+}

@@ -1,0 +1,54 @@
+{
+  "version": 6,
+  "seed": 355373694,
+  "buildings": [
+    {
+      "prefab": "ATT_TownBlacksmith", "x": 282, "z": -152, "padY": 163.1, "groundDatum": 5.48, "halfX": 19.35, "halfZ": 16,
+      "stations": [
+        {"name": "Forge", "resource": "environment/blacksmithing/Forge", "x": 9.378, "y": 5.193, "z": 0.548, "yaw": 27.93, "pitch": -90, "bakedArt": true},
+        {"name": "Anvil", "resource": "environment/blacksmithing/Anvil", "x": 9.658, "y": 5.621, "z": 3.792, "yaw": 276.97, "bakedArt": true},
+        {"name": "Smelter", "resource": "environment/blacksmithing/Smelter", "x": -0.044, "y": 5.887, "z": -6.436, "yaw": 210.8, "bakedArt": true},
+        {"name": "Forge Shelf", "resource": "environment/housing/Shelf Short", "x": 1.768, "y": 5.887, "z": 1.589, "yaw": 27.378, "bakedArt": true, "stockMount": true},
+        {"name": "Side Shelf", "resource": "environment/housing/Shelf Short", "x": 13.005, "y": 5.327, "z": 4.700, "yaw": 80.033, "bakedArt": true, "stockMount": true},
+        {"name": "Smelter Shelf", "resource": "environment/housing/Shelf Short", "x": 8.126, "y": 5.887, "z": -7.846, "yaw": 118.403, "bakedArt": true, "stockMount": true},
+        {"name": "Mould Restriction Zone", "resource": "Mould Restriction Zone", "x": 5.196, "y": 5.887, "z": -2.286, "yaw": 0, "stockMount": true},
+        {"name": "Mould Rack", "resource": "Mould Rack", "x": -5.005, "y": 6.092, "z": 0.285, "yaw": 208.532, "bakedArt": true, "stockMount": true},
+        {"name": "Left Middle Mould Rack", "resource": "Mould Rack", "x": -6.289, "y": 6.104, "z": 0.958, "yaw": 208.532, "stockMount": true},
+        {"name": "Left Rear Mould Rack", "resource": "Mould Rack", "x": -7.573, "y": 6.104, "z": 1.631, "yaw": 208.532, "stockMount": true},
+        {"name": "Right Front Mould Rack", "resource": "Mould Rack", "x": -3.105, "y": 6.104, "z": 4.125, "yaw": 28.532, "stockMount": true},
+        {"name": "Right Middle Mould Rack", "resource": "Mould Rack", "x": -4.389, "y": 6.104, "z": 4.798, "yaw": 28.532, "stockMount": true},
+        {"name": "Right Rear Mould Rack", "resource": "Mould Rack", "x": -5.673, "y": 6.104, "z": 5.471, "yaw": 28.532, "stockMount": true},
+        {"name": "Forge Water Box", "resource": "props/alchemy/Concoction Crate", "x": 9.224, "y": 5.298, "z": -10.389, "yaw": 357.032, "bakedArt": true, "stockMount": true},
+        {"name": "Smelter Water Box", "resource": "props/alchemy/Concoction Crate", "x": 8.714, "y": 5.297, "z": -11.149, "yaw": 35, "bakedArt": true, "stockMount": true},
+        {"name": "West Weapon Clamp", "resource": "crafting/tools/Decrafting Deck", "x": 7.336, "y": 5.887, "z": -0.846, "yaw": 28, "pitch": -90, "stockMount": true},
+        {"name": "East Weapon Clamp", "resource": "crafting/tools/Decrafting Deck", "x": 9.369, "y": 5.887, "z": -1.925, "yaw": 28, "pitch": -90, "stockMount": true}
+      ]
+    },
+    {
+      "prefab": "ATT_TownCarpentry", "x": 327, "z": -152, "padY": 164.0, "groundDatum": 5.28, "halfX": 15.2, "halfZ": 16.45,
+      "stations": [
+        {"name": "Carpentry Deck", "resource": "environment/carpentry/ChiselDeck", "x": 1.643, "y": 7.264, "z": 4.988, "yaw": 142.23},
+        {"name": "Carpentry Lectern", "resource": "pages/Lectern", "x": -5.887329, "y": 7.164002, "z": 4.507607, "yaw": 280.72, "bookCollection": "Chiseling Collection", "bakedArt": true},
+        {"name": "Carpentry Shelf (Lower)", "resource": "environment/housing/Shelf Short", "x": -5.358337, "y": 7.164002, "z": 2.614609, "yaw": 232.16199, "bakedArt": true, "stockMount": true},
+        {"name": "Carpentry Shelf (Upper)", "resource": "environment/housing/Shelf Short", "x": 5.785645, "y": 9.824356, "z": -1.492393, "yaw": 229.768, "bakedArt": true, "stockMount": true},
+        {"name": "Carpentry Bookshelf (Left)", "resource": "environment/housing/Bookshelf", "x": 0.019653, "y": 7.162720, "z": -3.159393, "yaw": 50.63272, "bakedArt": true, "stockMount": true},
+        {"name": "Carpentry Bookshelf (Right)", "resource": "environment/housing/Bookshelf", "x": 1.672668, "y": 7.162720, "z": -5.174393, "yaw": 50.63272, "bakedArt": true, "stockMount": true}
+      ]
+    },
+    {
+      "prefab": "ATT_TownCrafting", "x": 326, "z": -194, "padY": 164.2, "groundDatum": 3.55, "halfX": 11.75, "halfZ": 10.7,
+      "stations": [
+        {"name": "Crafting Deck", "resource": "environment/crafting/Crafting Deck", "x": -0.233, "y": 4.602, "z": 3.738, "yaw": 180, "bakedArt": true},
+        {"name": "Crafting Deck (East)", "resource": "environment/crafting/Crafting Deck", "x": 2.843, "y": 4.602, "z": 3.738, "yaw": 180, "bakedArt": true},
+        {"name": "Crafting Deck (Outer West)", "resource": "environment/crafting/Crafting Deck", "x": -3.686035, "y": 4.586792, "z": 3.680336, "yaw": 180, "bakedArt": true},
+        {"name": "Personal Lockbox", "resource": "environment/housing/Lockbox", "x": 4.2, "y": 4.60, "z": -2.5, "yaw": 270},
+        {"name": "Supply Chest", "resource": "environment/housing/Storage Chest", "x": -4.1, "y": 4.60, "z": -3, "yaw": 90},
+        {"name": "Crafting Lectern", "resource": "pages/Lectern", "x": -0.934021, "y": 4.586792, "z": 0.704338, "yaw": 90.1258, "bookCollection": "Generic Crafting Collection", "bakedArt": true},
+        {"name": "Crafting Shelf (West)", "resource": "environment/housing/Shelf Short", "x": 0.042969, "y": 4.586792, "z": 0.750336, "yaw": 269.46308, "bakedArt": true, "stockMount": true},
+        {"name": "Crafting Shelf (East)", "resource": "environment/housing/Shelf Short", "x": 4.173950, "y": 4.586792, "z": 0.750336, "yaw": 90, "bakedArt": true, "stockMount": true},
+        {"name": "Backpack Assembly Deck (South)", "resource": "environment/crafting/Assembly Deck", "x": 3.722778, "y": 4.602433, "z": -3.177657, "yaw": 270, "bakedArt": true, "stockMount": true},
+        {"name": "Backpack Assembly Deck (North)", "resource": "environment/crafting/Assembly Deck", "x": 3.722778, "y": 4.602433, "z": -1.291625, "yaw": 270, "bakedArt": true, "stockMount": true}
+      ]
+    }
+  ]
+}

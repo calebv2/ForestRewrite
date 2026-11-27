@@ -1,0 +1,352 @@
+[
+  {
+    "name": "forest-entrance",
+    "x": 130.22,
+    "z": 31.64,
+    "boards": [
+      {
+        "text": "Forest Entrance",
+        "route": "Entrance",
+        "x": 117.001,
+        "z": 35.068
+      },
+      {
+        "text": "Forest Pond",
+        "route": "Entrance",
+        "x": 142.607,
+        "z": 45.607
+      },
+      {
+        "text": "Tiny Town",
+        "route": "TownApproach",
+        "x": 142.607,
+        "z": 24.393
+      }
+    ]
+  },
+  {
+    "name": "east-trail-fork",
+    "x": 203.97,
+    "z": -86.75,
+    "boards": [
+      {
+        "text": "East Trail",
+        "route": "EastTraverse",
+        "x": 221.563,
+        "z": -82.644
+      },
+      {
+        "text": "Tiny Town",
+        "route": "TownApproach",
+        "x": 214.95,
+        "z": -97.72
+      },
+      {
+        "text": "Forest Entrance",
+        "route": "TownApproach",
+        "x": 198.281,
+        "z": -72.794
+      }
+    ]
+  },
+  {
+    "name": "tiny-town",
+    "x": 304.25,
+    "z": -174.31,
+    "boards": [
+      {
+        "text": "Mountain Summit",
+        "route": "Mountain",
+        "x": 292.082,
+        "z": -182.965
+      },
+      {
+        "text": "Forest Entrance",
+        "route": "TownApproach",
+        "x": 286.013,
+        "z": -173.624
+      }
+    ]
+  },
+  {
+    "name": "redwoods-fork",
+    "x": 848.8,
+    "z": 744.71,
+    "boards": [
+      {
+        "text": "Great Mushroom",
+        "route": "MushroomTrail",
+        "x": 843.291,
+        "z": 761.416
+      },
+      {
+        "text": "Redwoods",
+        "route": "RedwoodsTrail",
+        "x": 862.248,
+        "z": 754.73
+      },
+      {
+        "text": "Forest Pond",
+        "route": "PondTrail",
+        "x": 864.152,
+        "z": 743.924
+      },
+      {
+        "text": "Tiny Town",
+        "route": "PondTrail",
+        "x": 835.703,
+        "z": 744.351
+      }
+    ]
+  },
+  {
+    "name": "great-mushroom",
+    "x": 697.29,
+    "z": 1458.1,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "MushroomTrail",
+        "x": 698.96,
+        "z": 1446.179
+      }
+    ]
+  },
+  {
+    "name": "pond-basin-fork",
+    "x": 976.08,
+    "z": 598.4,
+    "boards": [
+      {
+        "text": "Forest Pond",
+        "route": "PondTrail",
+        "x": 982.0,
+        "z": 584.659
+      },
+      {
+        "text": "Basin Return",
+        "route": "pond-basin-access",
+        "x": 965.988,
+        "z": 584.814
+      },
+      {
+        "text": "Tiny Town",
+        "route": "PondTrail",
+        "x": 959.926,
+        "z": 602.447
+      }
+    ]
+  },
+  {
+    "name": "summit-fork",
+    "x": 996.19,
+    "z": -511.12,
+    "boards": [
+      {
+        "text": "Mountain Summit",
+        "route": "Mountain",
+        "x": 1013.362,
+        "z": -509.307
+      },
+      {
+        "text": "Southeast Ridge",
+        "route": "MountainBranch",
+        "x": 993.92,
+        "z": -524.535
+      },
+      {
+        "text": "Tiny Town",
+        "route": "Mountain",
+        "x": 984.788,
+        "z": -518.404
+      }
+    ]
+  },
+  {
+    "name": "southeast-climb",
+    "x": 1230.25,
+    "z": -778.31,
+    "boards": [
+      {
+        "text": "Southeast Ridge",
+        "route": "SoutheastUphill",
+        "x": 1230.165,
+        "z": -791.299
+      },
+      {
+        "text": "Tiny Town",
+        "route": "MountainBranch",
+        "x": 1221.265,
+        "z": -763.155
+      }
+    ]
+  },
+  {
+    "name": "east-trail-end",
+    "x": 1770.48,
+    "z": -325.37,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "EastTraverse",
+        "x": 1773.708,
+        "z": -311.584
+      }
+    ]
+  },
+  {
+    "name": "mountain-summit",
+    "x": 772.73,
+    "z": -489.42,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "Mountain",
+        "x": 764.661,
+        "z": -472.918
+      }
+    ]
+  },
+  {
+    "name": "southeast-ridge",
+    "x": 1003.96,
+    "z": -845.64,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "SoutheastUphill",
+        "x": 1016.842,
+        "z": -853.922
+      }
+    ]
+  },
+  {
+    "name": "redwoods",
+    "x": 1440.0,
+    "z": 1413.5,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "RedwoodsTrail",
+        "x": 1425.311,
+        "z": 1408.191
+      }
+    ]
+  },
+  {
+    "name": "forest-pond",
+    "x": 981.27,
+    "z": 571.58,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "PondTrail",
+        "x": 980.496,
+        "z": 589.765
+      }
+    ]
+  },
+  {
+    "name": "east-basin-fork",
+    "x": 1175.56,
+    "z": 45.02,
+    "boards": [
+      {
+        "text": "Basin Return",
+        "route": "east-basin-access",
+        "x": 1169.082,
+        "z": 27.804
+      },
+      {
+        "text": "Ash Woods",
+        "route": "EastTraverse",
+        "x": 1188.631,
+        "z": 45.816
+      },
+      {
+        "text": "Tiny Town",
+        "route": "EastTraverse",
+        "x": 1162.511,
+        "z": 50.141
+      }
+    ]
+  },
+  {
+    "name": "east-basin-return",
+    "x": 1136.97,
+    "z": 5.25,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "east-basin-access",
+        "x": 1144.315,
+        "z": -7.177
+      }
+    ]
+  },
+  {
+    "name": "pond-basin-return",
+    "x": 969.27,
+    "z": 474.58,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "pond-basin-access",
+        "x": 964.472,
+        "z": 491.915
+      }
+    ]
+  },
+  {
+    "name": "summit-west-return",
+    "x": 225.8,
+    "z": -395.24,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "lower-summit-west",
+        "x": 225.346,
+        "z": -407.244
+      }
+    ]
+  },
+  {
+    "name": "summit-switchback-return",
+    "x": 213.47,
+    "z": -754.09,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "summit-switchback-short",
+        "x": 200.164,
+        "z": -742.572
+      }
+    ]
+  },
+  {
+    "name": "pond-west-return",
+    "x": 177.85,
+    "z": 328.53,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "pond-west-bench",
+        "x": 181.659,
+        "z": 312.048
+      }
+    ]
+  },
+  {
+    "name": "redwoods-bench-return",
+    "x": 917.5,
+    "z": 805.12,
+    "boards": [
+      {
+        "text": "Tiny Town",
+        "route": "redwoods-west-bench",
+        "x": 919.315,
+        "z": 818.965
+      }
+    ]
+  }
+]

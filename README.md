@@ -23,3 +23,13 @@ If you need to roll back, stop the server and restore your full pre-install back
 - The server and client mod DLLs. A copy of the game and the separate mod dependencies are required.
 
 The complete authored layout was tested locally with world seed 355373694. Some surveyed features are tied to that seed. Verify the world on a test copy before opening it to players.
+
+## Forest map
+
+The numbered squares mark the five discovery boards. The map also shows routes, biomes, and trail signposts.
+
+[![Forest Rewrite map](Forest-Rewrite-Map.png)](Forest-Rewrite-Map.png)
+
+## Build from source
+
+The client and server share the C# source in [src](src). See [BUILD.md](BUILD.md) for the compiler, dependencies, and build commands.
