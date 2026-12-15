@@ -22,18 +22,17 @@ namespace ForestRewrite
         static double nextMobRespawnExpiry = double.PositiveInfinity;
 
         // Track the population's home for encounters that wander or move across chunks.
-        static readonly ConditionalWeakTable<NetworkEntity, PopulationSample> nativeMobHomes =
-            new ConditionalWeakTable<NetworkEntity, PopulationSample>();
-        static readonly ConditionalWeakTable<NetworkEntity, object> recordedMobDeaths =
-            new ConditionalWeakTable<NetworkEntity, object>();
-        static readonly object recordedDeath = new object();
+        // Plain collections (not ConditionalWeakTable, which leaks under Boehm); pruned by
+        // NativeSampleDestroyed and PruneForestMobTracking.
+        static readonly Dictionary<NetworkEntity, PopulationSample> nativeMobHomes =
+            new Dictionary<NetworkEntity, PopulationSample>(ReferenceComparer<NetworkEntity>.Instance);
+        static readonly HashSet<NetworkEntity> recordedMobDeaths =
+            new HashSet<NetworkEntity>(ReferenceComparer<NetworkEntity>.Instance);
 
         static void TrackNativeMob(PopulationSample sample, NetworkEntity entity)
         {
             if (entity == null || !(sample.Chunk is OverworldChunk) || !IsNativeMob(sample) || !OurNativePopulation(sample)) return;
-            if (nativeMobHomes.TryGetValue(entity, out var current) && current == sample) return;
-            nativeMobHomes.Remove(entity);
-            nativeMobHomes.Add(entity, sample);
+            nativeMobHomes[entity] = sample;
         }
 
         static void NativeMobRegistered(PopulationSample __instance, NetworkEntity __0) => TrackNativeMob(__instance, __0);
@@ -42,7 +41,7 @@ namespace ForestRewrite
         {
             if (!ready || !NetworkSceneManager.IsServer) return;
             var entity = __instance.Entity?.PrefabRoot ?? __instance.Entity;
-            if (entity == null || recordedMobDeaths.TryGetValue(entity, out _)) return;
+            if (entity == null || recordedMobDeaths.Contains(entity)) return;
             var basic = entity.GetComponent<BasicPopulationItem>()?.Population;
             var home = basic?.Folder?.Entity?.Chunk as OverworldChunk;
             int kind = home != null && Kind(basic) != 0 && Ours(basic) ? Kind(basic) : 0;
@@ -51,9 +50,10 @@ namespace ForestRewrite
                 home = sample.Chunk as OverworldChunk;
                 kind = home != null ? NativeMobKind(sample) : 0;
             }
+            nativeMobHomes.Remove(entity);
             if (kind == 0) return;
 
-            recordedMobDeaths.Add(entity, recordedDeath);
+            recordedMobDeaths.Add(entity);
             int seconds = mobRespawnRandom.Next(MinimumMobRespawnSeconds, MaximumMobRespawnSeconds + 1);
             double deadline = Time.realtimeSinceStartupAsDouble + seconds;
             SetMobRespawnDeadline(home, kind, deadline);

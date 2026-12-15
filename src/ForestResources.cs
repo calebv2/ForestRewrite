@@ -46,11 +46,11 @@ namespace ForestRewrite
                 foreach(var setup in resourceSetups.Values) {
                     int cap=ResourceCap(setup, chunk);
                     if(cap==0)continue;
-                    if(UnityEngine.Object.FindObjectsOfType<BasicPopulationFolder>().Any(f=>f.Entity?.Chunk==chunk&&f.Definition==setup))continue;
-                    if(UnityEngine.Object.FindObjectsOfType<PopulationPath>().Any(f=>f.Entity?.Chunk==chunk&&f.Definition==setup&&f.Edge!=null))continue;
+                    if(ChunkHasPopulationFolder(chunk,d=>d==setup,true) || !ClaimFolderRequest(chunk,setup))continue;
                     float area=location.Bounds.size.x*location.Bounds.size.z;
                     float density=(cap+0.01f)/(area*setup.SpawnRate.MapPopulationPerSquareMeter);
                     SpawnHelper.Spawn(forestPopulationPrefab,SpawnData.Default,location,(NetworkEntity entity)=>{entity.GetComponent<BasicPopulationFolder>().Setup(setup,area,density,true);entity.transform.position=location.transform.position;});
+                    InvalidateSceneScans();
                     MelonLogger.Msg("FOREST_REWRITE_RESOURCES chunk="+chunk.ChunkIdentifier+" setup="+setup.name+" cap="+cap);
                 }
             }catch(Exception e){MelonLogger.Error("FOREST_REWRITE_RESOURCES_FAILED: "+e);}
@@ -158,3 +158,6 @@ namespace ForestRewrite
     }
 }
 #endif
+
+
+

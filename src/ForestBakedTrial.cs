@@ -54,6 +54,11 @@ namespace ForestRewrite {
    var prefab=request.asset as GameObject;if(!prefab)throw new InvalidDataException("Missing forest trial prefab "+asset);return prefab;
   }
   static async Task PrepareBakedTrial(ForestGenerator forest) {
+#if FOREST_CLIENT
+   // A local test bundle must never replace a joined server's terrain.
+   if (For(forest).Layout.IsServerLayout) return;
+#endif
+   if (For(forest).Cache == OriginalWorldKey && Get<int>(forest,"seed") == PinnedSeed) return;
    string configPath=Path.Combine(directory,"baked-trial.json");if(!File.Exists(configPath))return;
    var config=JsonConvert.DeserializeObject<BakedConfig>(File.ReadAllText(configPath));if(config==null||!config.Enabled)return;
    var handler=Alta.Networking.Servers.ServerHandler.Current;

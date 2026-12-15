@@ -45,18 +45,21 @@ namespace ForestRewrite
             }
 
             internal void Apply(TerrainData terrain) => terrain.SetHeights(x, z, after);
-            internal void Restore(TerrainData terrain)
+            internal void Restore(TerrainData terrain) => RestoreHeights(terrain, false);
+            internal void RestoreHeights(TerrainData terrain, bool delayLod)
             {
                 var current = terrain.GetHeights(x, z, before.GetLength(1), before.GetLength(0));
                 for (int row = 0; row < current.GetLength(0); row++)
                 for (int col = 0; col < current.GetLength(1); col++)
                     if (before[row, col] != after[row, col] && Mathf.Abs(current[row, col] - after[row, col]) <= .000031f)
                         current[row, col] = before[row, col];
-                terrain.SetHeights(x, z, current);
+                if (delayLod) terrain.SetHeightsDelayLOD(x, z, current);
+                else terrain.SetHeights(x, z, current);
             }
         }
 
-        internal static Grade Survey(TerrainData terrain, Vector3 origin, Point[] path, Func<float, float, bool> canGrade = null)
+        internal static Grade Survey(TerrainData terrain, Vector3 origin, Point[] path, Func<float, float, bool> canGrade = null,
+            bool meetWaterfall = false)
         {
             Vector2 min = Vector2.one * float.PositiveInfinity;
             Vector2 max = Vector2.one * float.NegativeInfinity;
@@ -142,7 +145,7 @@ namespace ForestRewrite
                     // Preserve the bed under the stock overlap. Keep an open terminal wet
                     // at the terrain boundary while leaving ordinary short routes blended.
                     float fade = a.ExistingWater ? Mathf.SmoothStep(0,1,t) : 1;
-                    if (!openEdge && section==path.Length-2) fade *= Mathf.SmoothStep(1,0,t);
+                    if (!openEdge && !meetWaterfall && section==path.Length-2) fade *= Mathf.SmoothStep(1,0,t);
                     float bankProfile = Mathf.SmoothStep(0,1,Mathf.InverseLerp(halfWidth*.28f,halfWidth,distance));
                     float bed = level+Mathf.Lerp(-depth,.28f,bankProfile);
                     float weight = fade*(1-Mathf.SmoothStep(0,1,bankDistance/bankBlend));
@@ -163,14 +166,15 @@ namespace ForestRewrite
             return new Grade(x0, z0, before, heights, cut, fill);
         }
 
-        internal static Mesh Surface(Point[] path)
+        internal static Mesh Surface(Point[] path, Vector3? startTangent = null)
         {
-            var vertices = new Vector3[path.Length * 3];
+            const int columns = 3;
+            var vertices = new Vector3[path.Length * columns];
             var uv = new Vector2[vertices.Length];
             var flow = new Vector2[vertices.Length];
             var normalizedUv = new Vector2[vertices.Length];
             var colors = new Color[vertices.Length];
-            var triangles = new int[(path.Length - 1) * 12];
+            var triangles = new int[(path.Length - 1) * (columns - 1) * 6];
             float length = 0;
             for (int i = 1; i < path.Length; i++) length += Vector3.Distance(path[i].Center, path[i - 1].Center);
             float directionSign = path[0].Center.y <= path[path.Length - 1].Center.y ? 1 : -1;
@@ -178,25 +182,27 @@ namespace ForestRewrite
             for (int i = 0; i < path.Length; i++)
             {
                 Point point = path[i];
-                Vector3 across = BankVector(path,i);
+                Vector3 tangent = i == 0 && startTangent.HasValue ? startTangent.Value : Tangent(path,i);
+                Vector3 across = Vector3.Cross(Vector3.up,tangent)*point.HalfWidth;
                 if (i > 0) distance += Vector3.Distance(point.Center, path[i - 1].Center);
-                for (int col = 0; col < 3; col++)
+                for (int col = 0; col < columns; col++)
                 {
-                    int vertex = i * 3 + col;
-                    vertices[vertex] = point.Center + (col - 1) * across;
-                    float row = col * .5f;
-                    uv[vertex] = new Vector2(row, directionSign * distance / 8);
+                    int vertex = i * columns + col;
+                    float row = col / (float)(columns - 1);
+                    float lateral = row * 2f - 1f;
+                    vertices[vertex] = point.Center + lateral * across;
+                    uv[vertex] = new Vector2(row, directionSign * distance / 8f);
                     normalizedUv[vertex] = new Vector2(row, directionSign * distance / length);
                     flow[vertex] = new Vector2((.5f - row) * .01f, .5f);
                     colors[vertex] = Color.black;
-                    if (i == path.Length - 1 || col == 2) continue;
-                    int triangle = (i * 2 + col) * 6;
+                    if (i == path.Length - 1 || col == columns - 1) continue;
+                    int triangle = (i * (columns - 1) + col) * 6;
                     triangles[triangle] = vertex;
-                    triangles[triangle + 1] = vertex + 3;
+                    triangles[triangle + 1] = vertex + columns;
                     triangles[triangle + 2] = vertex + 1;
                     triangles[triangle + 3] = vertex + 1;
-                    triangles[triangle + 4] = vertex + 3;
-                    triangles[triangle + 5] = vertex + 4;
+                    triangles[triangle + 4] = vertex + columns;
+                    triangles[triangle + 5] = vertex + columns + 1;
                 }
             }
             var mesh = new Mesh

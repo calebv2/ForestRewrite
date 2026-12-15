@@ -133,6 +133,7 @@ namespace ForestRewrite {
    }
    var piece=root.GetComponent<StaticEnvironmentPieceInstance>();
    if(piece) RepairOverlappingSceneryRenderers(root,groups,restore);
+   if(piece)TrackForestDetail(piece,root);
    if(piece && restore.Count>0) {
     Action released=null;released=()=>{foreach(var undo in restore)undo();piece.Released-=released;};piece.Released+=released;
    }
@@ -247,3 +248,4 @@ namespace ForestRewrite {
   }
  }
 }
+

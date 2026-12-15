@@ -18,6 +18,32 @@ namespace ForestRewrite
         {
             harmony.Patch(Method(typeof(Walker),"Move",new[] { typeof(Vector3),typeof(Vector3) }),
                 transpiler:new HarmonyMethod(typeof(ForestRewriteMod),nameof(KeepWalkerOnDryGround)));
+            harmony.Patch(Method(typeof(IndependentWalker),"UpdatePosition"),
+                transpiler:new HarmonyMethod(typeof(ForestRewriteMod),nameof(GuardDetachedWalker)));
+        }
+
+        // A detached navigator writes the creature's rigidbody position directly,
+        // bypassing Walker.Move. Preserve the original setter outside our caves.
+        static IEnumerable<CodeInstruction> GuardDetachedWalker(IEnumerable<CodeInstruction> instructions)
+        {
+            var setter=AccessTools.PropertySetter(typeof(Rigidbody),nameof(Rigidbody.position));
+            var replacement=Method(typeof(ForestRewriteMod),nameof(PositionDetachedWalker));
+            foreach (var instruction in instructions)
+            {
+                if (instruction.Calls(setter))
+                {
+                    instruction.opcode=OpCodes.Call;
+                    instruction.operand=replacement;
+                }
+                yield return instruction;
+            }
+        }
+
+        static void PositionDetachedWalker(Rigidbody body,Vector3 destination)
+        {
+            if (ready && NetworkSceneManager.IsServer && CaveMobMove(body,destination,out var allowed))
+                destination=allowed;
+            body.position=destination;
         }
 
         static IEnumerable<CodeInstruction> KeepWalkerOnDryGround(IEnumerable<CodeInstruction> instructions)
@@ -42,7 +68,7 @@ namespace ForestRewrite
         {
             var water=state.LakeWater;
             var mesh=MakeLakeMesh(false,state.LakeScale);
-            mesh.name="Forest lake mob navigation exclusion";
+            mesh.name="Forest lake AI navigation exclusion";
             var vertices=mesh.vertices;
             for(int i=0;i<vertices.Length;i++)vertices[i]+=vertices[i].normalized*MobLakeBankMargin;
             mesh.vertices=vertices;
@@ -85,9 +111,15 @@ namespace ForestRewrite
 
         static void MoveForestWalker(Rigidbody body,Vector3 destination)
         {
-            if(!ready || !NetworkSceneManager.IsServer || !body || states.Count==0)
+            if(!ready || !NetworkSceneManager.IsServer || !body)
             {
                 if(body)body.MovePosition(destination);
+                return;
+            }
+
+            if (CaveMobMove(body,destination,out var allowed))
+            {
+                body.MovePosition(allowed);
                 return;
             }
 

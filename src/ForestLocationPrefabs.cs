@@ -14,6 +14,7 @@ namespace ForestRewrite
     {
         public override void OnLateInitializeMelon()
         {
+            if (RegisteredMelons.Any(mod => mod.Info.Name == "SyncLib")) HookDepthsLeaderPrefabs();
             if (RegisteredMelons.Any(mod => mod.Info.Name == "CustomizationIsland" && mod.Info.Author == "caleb"))
             {
                 MelonLogger.Msg("FOREST_LOCATIONS_STANDALONE: using the installed CustomizationIsland catalog.");
@@ -43,6 +44,7 @@ namespace ForestRewrite
         string assetState = "starting";
         AssetBundleCreateRequest bundleRequest;
         AssetBundle bundle;
+        Stream bundleStream;
         AssetBundleRequest modelRequest;
 
         internal void StartLoading()
@@ -72,14 +74,12 @@ namespace ForestRewrite
                     throw new InvalidDataException("The embedded prefab catalog is empty or contains duplicate IDs.");
 
                 assetState = "bundle";
-                using (var stream = assembly.GetManifestResourceStream("ForestRewrite.Locations.Bundle"))
-                using (var reader = new BinaryReader(stream))
-                {
-                    int length = checked((int)stream.Length);
-                    var bytes = reader.ReadBytes(length);
-                    if (bytes.Length != length) throw new EndOfStreamException("The embedded location bundle is incomplete.");
-                    bundleRequest = AssetBundle.LoadFromMemoryAsync(bytes);
-                }
+                // Stream the bundle out of the mapped assembly image. Copying it into a
+                // 216 MB managed array left a huge block in the server's Boehm heap.
+                bundleStream = assembly.GetManifestResourceStream("ForestRewrite.Locations.Bundle")
+                    ?? throw new InvalidDataException("The embedded location bundle is missing.");
+                if (!bundleStream.CanSeek || bundleStream.Length <= 0) throw new InvalidDataException("The embedded location bundle is unreadable.");
+                bundleRequest = AssetBundle.LoadFromStreamAsync(bundleStream);
                 if (bundleRequest == null) throw new InvalidOperationException("Unable to request the location bundle.");
             }
             catch (Exception error) { ReportAssetFailure(error); }
@@ -140,7 +140,13 @@ namespace ForestRewrite
         {
             try { if (bundle != null) bundle.Unload(false); }
             catch (Exception error) { MelonLogger.Warning("FOREST_LOCATIONS_BUNDLE_RELEASE_FAILED: " + error.Message); }
-            finally { bundle = null; }
+            finally
+            {
+                bundle = null;
+                // The stream must stay open while the bundle is loaded; close it after unload.
+                try { bundleStream?.Dispose(); } catch (Exception) { }
+                bundleStream = null;
+            }
         }
 
         void RegisterLocations()

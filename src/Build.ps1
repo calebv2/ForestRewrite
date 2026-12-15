@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Release')][string]$ReleaseDll,
     [Parameter(Mandatory, ParameterSetName = 'Bundle')][string]$LocationBundle,
     [Parameter(Mandatory, ParameterSetName = 'Bundle')][string]$LocationCatalog,
+    [Parameter(Mandatory, ParameterSetName = 'Bundle')][string]$HollowBundle,
     [string]$SyncLibPath,
     [string]$Output = (Join-Path $PSScriptRoot '../build')
 )
@@ -46,11 +47,14 @@ if ($PSCmdlet.ParameterSetName -eq 'Release') {
     $inputs = (New-Item -ItemType Directory -Path (Join-Path $Output 'location-inputs') -Force).FullName
     $LocationBundle = Join-Path $inputs 'att-locations'
     $LocationCatalog = Join-Path $inputs 'prefab-names.txt'
+    $HollowBundle = Join-Path $inputs 'redwoods-hollow'
     Copy-EmbeddedResource $assembly 'ForestRewrite.Locations.Bundle' $LocationBundle
     Copy-EmbeddedResource $assembly 'ForestRewrite.Locations.Catalog' $LocationCatalog
+    Copy-EmbeddedResource $assembly 'ForestRewrite.RedwoodsHollow' $HollowBundle
 } else {
     $LocationBundle = Resolve-File $LocationBundle
     $LocationCatalog = Resolve-File $LocationCatalog
+    $HollowBundle = Resolve-File $HollowBundle
 }
 
 & (Join-Path $PSScriptRoot 'Refresh-ClientLayout.ps1')
@@ -61,9 +65,19 @@ $sharedResources = @(
         ForEach-Object { '/resource:"{0}",ForestRewrite.Defaults.{1}' -f $_.FullName, $_.Name }
     '/resource:"{0}",ForestRewrite.Locations.Bundle' -f $LocationBundle
     '/resource:"{0}",ForestRewrite.Locations.Catalog' -f $LocationCatalog
+    '/resource:"{0}",ForestRewrite.RedwoodsHollow' -f $HollowBundle
+    '/resource:"{0}",ForestRewrite.BoundaryRidge' -f (Join-Path $defaults 'forest-boundary-ridge.bytes')
+    foreach ($name in 'Nodes', 'Terrain', 'Rivers') {
+        '/resource:"{0}",ForestRewrite.World.{1}' -f (Join-Path $defaults "Forest355373694/$($name.ToLowerInvariant()).cache"), $name
+    }
 )
-$clientResources = Get-ChildItem -LiteralPath $defaults -Filter '*.png' -File | Sort-Object Name |
-    ForEach-Object { '/resource:"{0}",ForestRewrite.Defaults.{1}' -f $_.FullName, $_.Name }
+# Client-only art. ForestLayoutSync.cs leaves these names out of the hash that clients and servers compare.
+$clientResources = @(
+    Get-ChildItem -LiteralPath $defaults -Filter '*.png' -File | Sort-Object Name |
+        ForEach-Object { '/resource:"{0}",ForestRewrite.Defaults.{1}' -f $_.FullName, $_.Name }
+    '/resource:"{0}",ForestRewrite.HollowLight' -f (Join-Path $defaults 'hollow-crystals.bundle')
+    '/resource:"{0}",ForestRewrite.CottageFurniture' -f (Join-Path $defaults 'hollow-cottages.bytes')
+)
 
 foreach ($role in @('Server', 'Client')) {
     $destination = (New-Item -ItemType Directory -Path (Join-Path $Output $role) -Force).FullName

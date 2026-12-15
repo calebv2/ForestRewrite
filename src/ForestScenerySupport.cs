@@ -172,8 +172,8 @@ namespace ForestRewrite
             }
             if (highest - lowest > 16) return new ScenerySupport(position, "large");
 
-            var terrain = For(forest).Terrain;
-            float support = terrain.GetHeightAtPosition(position.x, position.z);
+            var state = For(forest);
+            float support = ForestSurfaceHeight(state, position.x, position.z);
             if (!FiniteScenery(support)) return new ScenerySupport(position, "invalid-height");
             if (profile.GroundProp)
             {
@@ -184,7 +184,7 @@ namespace ForestRewrite
                     {
                         var offset = rotation * Vector3.Scale(new Vector3(bounds.center.x + x * bounds.extents.x * .6f,
                             bounds.min.y, bounds.center.z + z * bounds.extents.z * .6f), scale);
-                        float height = terrain.GetHeightAtPosition(position.x + offset.x, position.z + offset.z);
+                        float height = ForestSurfaceHeight(state, position.x + offset.x, position.z + offset.z);
                         if (FiniteScenery(height)) support = Mathf.Max(support, height);
                     }
             }

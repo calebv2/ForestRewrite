@@ -34,17 +34,31 @@ namespace ForestRewrite
             public Quaternion Rotation;
         }
 
-        static void InstallForestMapBoards(HarmonyLib.Harmony harmony)
+        // Player map files store every registered map and the game cannot read an unknown map ID back.
+        // Register the discovery map before anything else, even when the mod is disabled or its setup
+        // fails, so files written by an earlier session always load. Never change ForestMapPieceCount:
+        // the stored piece flags have no length prefix.
+        const int ForestMapPieceCount = 5;
+        static void RegisterForestDiscoveryMap()
         {
+            if (discoveryMap != null) return;
             HashedGeneralValue<ForestMap>.CheckItems();
             var catalog = (Dictionary<uint,ForestMap>)Field(typeof(HashedGeneralValue<ForestMap>),"items").GetValue(null);
-            if (catalog.ContainsKey(ForestMapHash)) throw new InvalidOperationException("Forest discovery map ID is already in use.");
+            if (catalog.TryGetValue(ForestMapHash, out var existing))
+            {
+                if (existing != null && existing.name == "Forest Rewrite Discovery Map" && existing.Pieces?.Length == ForestMapPieceCount)
+                {
+                    discoveryMap = existing;
+                    return;
+                }
+                throw new InvalidOperationException("Forest discovery map ID is already in use.");
+            }
             var map = ScriptableObject.CreateInstance<ForestMap>();
             map.name = "Forest Rewrite Discovery Map";
             Set(map,"hash",(int)ForestMapHash);
             Set(map,"worldPositionBottomLeft",ForestMapMin);
             Set(map,"worldPositionTopRight",ForestMapMax);
-            var pieces = new MapPiece[5];
+            var pieces = new MapPiece[ForestMapPieceCount];
             for (int i=0;i<pieces.Length;i++)
             {
                 pieces[i]=ScriptableObject.CreateInstance<MapPiece>();
@@ -55,10 +69,15 @@ namespace ForestRewrite
             Set(map,"globalMapPieces",Array.Empty<MapPiece>());
             catalog.Add(ForestMapHash,map);
             discoveryMap=map;
+            MelonLogger.Msg("FOREST_MAP_BOARDS_REGISTERED hash="+ForestMapHash+" pieces="+pieces.Length);
+        }
+
+        static void InstallForestMapBoards(HarmonyLib.Harmony harmony)
+        {
+            RegisterForestDiscoveryMap();
 #if FOREST_CLIENT
             Patch(harmony,typeof(MapBoard),"SyncBoard",nameof(ForestMapBoardSyncPrefix),nameof(ForestMapBoardSyncPostfix));
 #endif
-            MelonLogger.Msg("FOREST_MAP_BOARDS_REGISTERED hash="+ForestMapHash+" pieces="+pieces.Length);
         }
 
         static void PlanForestMapBoards(ForestGenerator owner, TrailLayout trail)
@@ -133,7 +152,8 @@ namespace ForestRewrite
         static void SpawnForestMapBoards(OverworldChunk chunk)
         {
             if(discoveryMap==null || chunk.Entities==null)return;
-            foreach(var site in states.Values.SelectMany(state=>state.Trail?.MapBoards ?? Enumerable.Empty<ForestMapBoardSite>()))
+            foreach(var site in states.Values.SelectMany(state=>state.Trail?.MapBoards ?? Enumerable.Empty<ForestMapBoardSite>())
+                .Concat(watchtowers.Select(tower=>tower.Board)))
             {
                 if(site.Position.x<chunk.Bounds.min.x || site.Position.x>=chunk.Bounds.max.x ||
                     site.Position.z<chunk.Bounds.min.z || site.Position.z>=chunk.Bounds.max.z)continue;

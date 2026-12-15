@@ -107,7 +107,6 @@ namespace ForestRewrite
         {
             candidate = null;
             var bounds = chunk.Bounds;
-            var terrain = For(owner).Terrain;
             var manager = generation.BiomeSphereManager;
             bool nearEntrance = IsEntranceWoodcutChunk(owner, chunk);
             int firstAnchor = (int)(key % 9);
@@ -119,7 +118,7 @@ namespace ForestRewrite
                     (TreeGroveUnit(key, cell, 0, 1) - .5f) * .10f);
                 float z = bounds.center.z + bounds.size.z * ((cell / 3 - 1) * .22f +
                     (TreeGroveUnit(key, cell, 0, 2) - .5f) * .10f);
-                if (!TryTreeGroveGround(owner, terrain, bounds, x, z, nearEntrance, out var center)) continue;
+                if (!TryTreeGroveGround(owner, bounds, x, z, nearEntrance, out var center)) continue;
                 string biome = PrimaryBiome(manager, center)?.Biome?.name;
                 if (biome == null || biome == "Great Mushroom Biome" || biome == "Deadwood Biome") continue;
 
@@ -143,7 +142,7 @@ namespace ForestRewrite
                 {
                     float angle = direction + slot * Mathf.PI / 4;
                     float offset = Mathf.Lerp(5.5f, TreeGroveRadius, TreeGroveUnit(key, cell, slot, 6));
-                    if (!TryTreeGroveGround(owner, terrain, bounds, x + Mathf.Cos(angle) * offset,
+                    if (!TryTreeGroveGround(owner, bounds, x + Mathf.Cos(angle) * offset,
                         z + Mathf.Sin(angle) * offset, nearEntrance, out var point)) continue;
                     if (Mathf.Abs(point.y - center.y) > 3.5f || pocket.Any(previous => DistanceXZ(previous, point) < TreeGroveStandSpacing) ||
                         PrimaryBiome(manager, point)?.Biome?.name != biome || TreeGroveNativeEdgeDistance(edges, point) < 4) continue;
@@ -155,7 +154,7 @@ namespace ForestRewrite
             return candidate != null;
         }
 
-        static bool TryTreeGroveGround(ForestGenerator owner, TerrainInfo terrain, Bounds bounds, float x, float z, bool nearEntrance,
+        static bool TryTreeGroveGround(ForestGenerator owner, Bounds bounds, float x, float z, bool nearEntrance,
             out Vector3 point)
         {
             point = default;
@@ -163,16 +162,17 @@ namespace ForestRewrite
             float inset = nearEntrance ? 11f : 2f;
             if (x < bounds.min.x + inset || x > bounds.max.x - inset || z < bounds.min.z + inset || z > bounds.max.z - inset ||
                 !For(owner).Mask.Allows(x, z, settings.EdgeInset + 5)) return false;
-            float height = terrain.GetHeightAndNormalAtPosition(x, z, out var normal);
+            var state = For(owner);
+            float height = ForestSurfaceGround(state, x, z, out var normal);
             if (!(normal.y >= .88f)) return false;
             const float footprint = .85f;
             const float maxRimHeight = .40f;
-            if (Mathf.Abs(terrain.GetHeightAtPosition(x + footprint, z) - height) > maxRimHeight ||
-                Mathf.Abs(terrain.GetHeightAtPosition(x - footprint, z) - height) > maxRimHeight ||
-                Mathf.Abs(terrain.GetHeightAtPosition(x, z + footprint) - height) > maxRimHeight ||
-                Mathf.Abs(terrain.GetHeightAtPosition(x, z - footprint) - height) > maxRimHeight) return false;
+            if (Mathf.Abs(ForestSurfaceHeight(state, x + footprint, z) - height) > maxRimHeight ||
+                Mathf.Abs(ForestSurfaceHeight(state, x - footprint, z) - height) > maxRimHeight ||
+                Mathf.Abs(ForestSurfaceHeight(state, x, z + footprint) - height) > maxRimHeight ||
+                Mathf.Abs(ForestSurfaceHeight(state, x, z - footprint) - height) > maxRimHeight) return false;
             point = new Vector3(x, height, z);
-            return !TownBlocks(owner, point, 3) && !TrailBlocks(owner, point, 4.5f) &&
+            return !TownBlocks(owner, point, 3, true) && !TrailBlocks(owner, point, 4.5f) &&
                 !ReservedExplorationPlacement(owner, point, 4, null) &&
                 (owner.RiverGenerator == null || owner.RiverGenerator.Distance(new Vector2(x, z), true) >= 8);
         }

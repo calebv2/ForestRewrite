@@ -21,6 +21,18 @@ namespace ForestRewrite
         static float lastShadowDistance = -1f;
         [SerializeField] internal string PrefabId;
         [SerializeField] internal bool ExteriorOnly;
+        [SerializeField] bool inHollow;
+        // Underground exterior LODs use SH lighting instead of the town
+        // material's ambient override. Supply one static sample for all three
+        // workshops, with a cooler sky and slightly warmer reflected light.
+        static UnityEngine.Rendering.SphericalHarmonicsL2[] HollowProbe()
+        {
+            var sh=new UnityEngine.Rendering.SphericalHarmonicsL2();
+            sh.AddAmbientLight(new Color(.084f,.099f,.134f));
+            sh.AddDirectionalLight(new Vector3(-.42f,.85f,.31f).normalized,new Color(.72f,.79f,1),.088f);
+            sh.AddDirectionalLight(new Vector3(.25f,-.61f,-.75f).normalized,new Color(1,.56f,.22f),.04f);
+            return new[]{sh};
+        }
         [SerializeField] Renderer[] buildingRenderers;
         bool culled;
 
@@ -47,10 +59,11 @@ namespace ForestRewrite
             }
         }
 
-        internal void Configure(string id,bool exteriorOnly)
+        internal void Configure(string id,bool exteriorOnly,bool underground=false)
         {
             PrefabId=id;
             ExteriorOnly=exteriorOnly;
+            inHollow=underground;
             buildingRenderers=GetComponentsInChildren<Renderer>(true);
             if(isActiveAndEnabled)ApplyMaterialStyle();
         }
@@ -89,6 +102,7 @@ namespace ForestRewrite
         {
             if(buildingRenderers==null)return;
             var properties=new MaterialPropertyBlock();
+            var probe=ExteriorOnly && inHollow ? HollowProbe() : null;
             foreach(var renderer in buildingRenderers)
             {
                 if(renderer==null)continue;
@@ -105,6 +119,11 @@ namespace ForestRewrite
                     if(material.HasProperty(exteriorShellId)) properties.SetFloat(exteriorShellId,ExteriorOnly?1f:0f);
                     var tint=material.GetColor(colorId);
                     properties.SetColor(colorId,new Color(tint.r*LightScale,tint.g*LightScale,tint.b*LightScale,tint.a));
+                    if(probe!=null)
+                    {
+                        renderer.lightProbeUsage=UnityEngine.Rendering.LightProbeUsage.CustomProvided;
+                        properties.CopySHCoefficientArraysFrom(probe);
+                    }
                     renderer.SetPropertyBlock(properties,index);
                 }
             }
@@ -117,6 +136,7 @@ namespace ForestRewrite
         {
             internal Transform Source;
             internal MeshRenderer[] ShellMeshes;
+            internal MeshRenderer[] ApproachMeshes;
             internal Collider[] SolidColliders;
         }
 
@@ -125,6 +145,7 @@ namespace ForestRewrite
             internal string Prefab;
             internal Vector3 Position;
             internal GameObject Shell;
+            internal GameObject DistantArt;
             internal TownVisualTemplate Template;
             internal GameObject Collision;
         }
@@ -212,6 +233,11 @@ namespace ForestRewrite
             townVisualTemplates[id]=new TownVisualTemplate {
                 Source=root.transform,
                 ShellMeshes=far.ToArray(),
+                ApproachMeshes=loose.Where(renderer=>!claimed.Contains(renderer))
+                    .Concat(root.GetComponentsInChildren<LODGroup>(true)
+                        .SelectMany(group=>group.GetLODs().Take(1)).SelectMany(level=>level.renderers).OfType<MeshRenderer>())
+                    .Where(renderer=>renderer!=null && renderer.enabled && ActiveInTownTemplate(root.transform,renderer.transform))
+                    .Distinct().ToArray(),
                 SolidColliders=root.GetComponentsInChildren<Collider>(true).Where(collider =>
                     collider.enabled && !collider.isTrigger && ActiveInTownTemplate(root.transform,collider.transform)).ToArray(),
             };
@@ -360,13 +386,22 @@ namespace ForestRewrite
             group.RecalculateBounds();
         }
 
-        static GameObject CreateTownShell(Transform parent, TownBuilding building, TownVisualTemplate template)
+        static GameObject CreateTownShell(Transform parent, TownBuilding building, TownVisualTemplate template, bool underground,out GameObject distantArt)
         {
             var shell=new GameObject(building.Prefab+" distant exterior");
             shell.transform.SetParent(parent,false);
             shell.transform.SetPositionAndRotation(building.Position,Quaternion.identity);
-            var copied=new Dictionary<Transform,Transform> {{template.Source,shell.transform}};
-            foreach(var source in template.ShellMeshes)
+            distantArt=new GameObject("Exterior geometry");
+            distantArt.transform.SetParent(shell.transform,false);
+            var copied=new Dictionary<Transform,Transform> {{template.Source,distantArt.transform}};
+            CopyTownMeshes(template.ShellMeshes,copied);
+            shell.AddComponent<ForestTownModelPresence>().Configure(building.Prefab,true,underground);
+            return shell;
+        }
+
+        static void CopyTownMeshes(IEnumerable<MeshRenderer> sources,Dictionary<Transform,Transform> copied)
+        {
+            foreach(var source in sources)
             {
                 var part=CopyTownPose(source.transform,copied);
                 part.gameObject.AddComponent<MeshFilter>().sharedMesh=source.GetComponent<MeshFilter>().sharedMesh;
@@ -377,8 +412,6 @@ namespace ForestRewrite
                 renderer.lightProbeUsage=UnityEngine.Rendering.LightProbeUsage.BlendProbes;
                 renderer.reflectionProbeUsage=source.reflectionProbeUsage;
             }
-            shell.AddComponent<ForestTownModelPresence>().Configure(building.Prefab,true);
-            return shell;
         }
 
         static Transform CopyTownPose(Transform original,Dictionary<Transform,Transform> copied)
@@ -418,11 +451,12 @@ namespace ForestRewrite
                 if(state.TownVisuals==null)
                 {
                     state.TownVisuals=new List<TownVisual>();
-                    foreach(var building in state.Town.Buildings)
+                    foreach(var building in ActiveTownBuildings(state))
                     {
                         if(!townVisualTemplates.TryGetValue(building.Prefab,out var template) || template.Source==null)continue;
-                        var shell=CreateTownShell(entry.Key.transform,building,template);
-                        state.TownVisuals.Add(new TownVisual {Prefab=building.Prefab,Position=building.Position,Shell=shell,Template=template});
+                        bool underground=state.Hollow?.Buildings?.Contains(building)==true;
+                        var shell=CreateTownShell(entry.Key.transform,building,template,underground,out var distantArt);
+                        state.TownVisuals.Add(new TownVisual {Prefab=building.Prefab,Position=building.Position,Shell=shell,DistantArt=distantArt,Template=template});
                     }
                     if(state.TownVisuals.Count!=0) MelonLogger.Msg($"FOREST_TOWN_DISTANT_SHELLS placed={state.TownVisuals.Count}");
                 }

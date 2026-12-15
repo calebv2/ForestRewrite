@@ -25,6 +25,8 @@ namespace ForestRewrite
                 view.Collision = CreateTownShellCollision(view.Shell.transform, view.Template, view.Prefab);
             if (view.Collision != null && view.Collision.activeSelf != useFallbackCollision)
                 view.Collision.SetActive(useFallbackCollision);
+            if (view.DistantArt.activeSelf == useFallbackCollision)
+                view.DistantArt.SetActive(!useFallbackCollision);
             if (view.Shell.activeSelf == fullLoaded) view.Shell.SetActive(!fullLoaded);
         }
 
@@ -34,6 +36,10 @@ namespace ForestRewrite
             solid.SetActive(false);
             solid.transform.SetParent(parent,false);
             var copies = new Dictionary<Transform,Transform> {{template.Source,solid.transform}};
+            // Show the art for the collision players encounter while the network building streams in.
+            // A local stand-in has no registered prefab ID, so it cannot trigger the network handoff.
+            CopyTownMeshes(template.ApproachMeshes,copies);
+            solid.AddComponent<ForestTownModelPresence>().Configure(null,false);
             int count = 0;
             foreach (var authored in template.SolidColliders)
             {

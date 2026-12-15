@@ -24,8 +24,17 @@ namespace ForestRewrite
         static string encounterJournal;
         static void InitializeNativeContent()
         {
-            encounterJournal=System.IO.Path.Combine(directory,"native-encounters-"+identity+".txt");
-            if(File.Exists(encounterJournal))foreach(var line in File.ReadAllLines(encounterJournal))migratedEncounters.Add(line);
+            // One journal for every layout. Keys already name the chunk, core, seed and position, so a
+            // boundary or settings edit must not start an empty record and regenerate saved encounters.
+            encounterJournal=System.IO.Path.Combine(directory,"native-encounters.txt");
+            var journals=new List<string>();
+            if(File.Exists(encounterJournal))journals.Add(encounterJournal);
+            // Carry over records written by builds that named the journal after the layout identity.
+            journals.AddRange(Directory.GetFiles(directory,"native-encounters-*.txt"));
+            foreach(var journal in journals)
+                foreach(var line in File.ReadAllLines(journal))
+                    if(!string.IsNullOrWhiteSpace(line))migratedEncounters.Add(line);
+            if(journals.Count>0)MelonLogger.Msg($"FOREST_ENCOUNTER_JOURNAL entries={migratedEncounters.Count} files={journals.Count}");
         }
         static void AddMushroomRegions(ForestGeneration generation)
         {
@@ -60,6 +69,7 @@ namespace ForestRewrite
             ForestTownContentLoaded(location);
             SpawnForestMapBoards(location);
             DailyChestChunkLoaded(location);
+            DepthsLiftChunkLoaded(location);
             if(settings.DisableEncounterDynamics || !states.Keys.Any(f=>Overlaps(f,location)) || !migratingChunks.Add(chunk))return;
             _ = MigrateEncounterContent(chunk);
         }
@@ -73,7 +83,7 @@ namespace ForestRewrite
             try {
                 await Task.Yield();
                 int added=0;var completed=new List<string>();
-                foreach(var core in UnityEngine.Object.FindObjectsOfType<GenerationCore>().Where(c=>c.Chunk==chunk && IsForestData(c.SpawnData)).ToArray()) {
+                foreach(var core in SceneGenerationCores().Where(c=>c!=null && c.Chunk==chunk && IsForestData(c.SpawnData)).ToArray()) {
                     string key=EncounterKey(core);
                     try {
                         if(IsPlannedWellCore(core))added+=EnsureWellMechanism(core);
@@ -108,9 +118,8 @@ namespace ForestRewrite
         }
         static bool HasWellMechanism(Vector3 position)
         {
-            return UnityEngine.Object.FindObjectsOfType<NetworkEntity>().Any(e=>
-                System.Text.RegularExpressions.Regex.Replace(e.Prefab?.name??e.name,@"^\d+ - |\(Clone\)$","")=="Water Well Dynamic" &&
-                Vector3.Distance(e.transform.position,position)<3);
+            return SceneNetworkEntities().Any(e=>e!=null && !e.IsBeingDestroyed &&
+                Vector3.Distance(e.transform.position,position)<3 && CleanPrefabName(e)=="Water Well Dynamic");
         }
         static int EnsureWellMechanism(GenerationCore core)
         {
@@ -119,6 +128,7 @@ namespace ForestRewrite
             if(prefab==null)throw new InvalidDataException("Native water well mechanism prefab missing.");
             var entity=SpawnHelper.Spawn(prefab,core.SpawnData,core.Chunk,core.transform.position,core.transform.rotation);
             if(entity==null)throw new InvalidOperationException("Native water well mechanism could not spawn.");
+            InvalidateSceneScans();
             executedEncounters.Add(EncounterKey(core));
             MelonLogger.Msg("FOREST_REWRITE_WELL_MECHANISM restored="+core.transform.position+" nativeLiquid=true");
             return 1;
@@ -179,7 +189,7 @@ namespace ForestRewrite
             // The half dome's own six defenders are authored as part of the encounter.
             if(IsDomeDefender(__instance)) {__state=__instance.CurrentPopulation;return true;}
             bool poisonPlant=IsNativePoisonPopulation(__instance);
-            if((__instance.Definition.name=="Spriggull Population" || poisonPlant) && !reducedDefinitions.ContainsValue(__instance.Definition)) {
+            if(((__instance.Definition.name=="Spriggull Population" && settings.CapLandmarkMobs) || poisonPlant) && !reducedDefinitions.ContainsValue(__instance.Definition)) {
                 var original=__instance.Definition;
                 if(!reducedDefinitions.TryGetValue(original,out var reduced)) { reduced=UnityEngine.Object.Instantiate(original);reduced.name=original.name;Set(reduced,"percentageOfPopulationSpawned",original.PercentageOfPopulationSpawned*0.5f);reducedDefinitions.Add(original,reduced); }
                 Set(__instance,"<Definition>k__BackingField",reduced);
@@ -196,9 +206,12 @@ namespace ForestRewrite
             int visible=__instance.SpawnedEntities.Count;
             if(NativeSpawnTarget(__instance)<=visible)return false;
             __state=__instance.CurrentPopulation;
-            if(!CrowdReady(chunk,kind) || (poisonPlant && !ForestPoisonHasRoom(chunk)) || !CrowdRoom(chunk,kind,gotera))return false;
+            // Landmark mobs fill to their authored numbers one at a time through the retry queue;
+            // only capped builds and poison plants share the ambient per-chunk pacing and room.
+            bool paced=poisonPlant || settings.CapLandmarkMobs;
+            if((paced ? !CrowdReady(chunk,kind) : !chunk.IsFullyLoaded) || (poisonPlant && !ForestPoisonHasRoom(chunk)) || (paced && !CrowdRoom(chunk,kind,gotera)))return false;
             Set(__instance,"<CurrentPopulation>k__BackingField",NativeAbundanceLimit(visible+1,fraction,__state));
-            CrowdSpent(chunk,kind);
+            if(paced)CrowdSpent(chunk,kind);else crowdFrame=-1;
             return true;
         }
         static bool IsNativeGotera(PopulationSample sample) =>
@@ -206,7 +219,7 @@ namespace ForestRewrite
         static int NativeSpawnTarget(PopulationSample sample)
         {
             int authoredTarget=Mathf.CeilToInt(sample.CurrentPopulation*sample.Definition.PercentageOfPopulationSpawned);
-            if(IsDomeDefender(sample))return authoredTarget;
+            if(IsDomeDefender(sample) || (!settings.CapLandmarkMobs && !IsNativePoisonPopulation(sample)))return authoredTarget;
             int kind=NativeMobKind(sample);
             int limit=Math.Min(ForestMobChunkLimit(kind),IsNativeGotera(sample)?CrowdPolicy.GoteraPerChunk:kind==1?3:2);
             int target=Math.Min(authoredTarget,limit);
@@ -261,3 +274,10 @@ namespace ForestRewrite
     }
 }
 #endif
+
+
+
+
+
+
+

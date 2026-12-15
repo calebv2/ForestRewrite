@@ -18,7 +18,7 @@ namespace ForestRewrite
 
         static void ForestTownContentLoaded(OverworldChunk chunk)
         {
-            var state = states.Values.FirstOrDefault(s => s.Town != null && s.Town.Buildings.Any(b => chunk.Bounds.Contains(b.Position)));
+            var state = states.Values.FirstOrDefault(s => s.Town != null && (ActiveTownBuildings(s).Any(b => chunk.Bounds.Contains(b.Position)) || s.Hollow?.ResourceSites.Any(m=>chunk.Bounds.Contains(m.position))==true));
             if (state != null && townsLoading.Add(chunk)) _ = EnsureTownBuildings(chunk, state);
         }
 
@@ -31,11 +31,15 @@ namespace ForestRewrite
             {
                 await Task.Yield();
                 bool changed = false;
-                foreach (var building in state.Town.Buildings.Where(b => chunk.Bounds.Contains(b.Position)))
+                foreach (var building in ActiveTownBuildings(state).Where(b => chunk.Bounds.Contains(b.Position)))
                 {
-                    try { EnsureTownBuilding(chunk, building, ref changed); }
+                    try
+                    {
+                        EnsureTownBuilding(chunk, building, ref changed);
+                    }
                     catch (Exception e) { MelonLogger.Error($"FOREST_TOWN_BUILDING_FAILED {building.Prefab}: {e.Message}"); }
                 }
+                if(state.Hollow!=null) EnsureHollowResources(chunk,state.Hollow,ref changed);
                 if (changed)
                 {
                     try { await chunk.Save(); }
@@ -48,6 +52,87 @@ namespace ForestRewrite
                 townsLoading.Remove(chunk);
                 completion.TrySetResult(true);
             }
+        }
+
+        static readonly Dictionary<string,uint> hollowResourceHashes = new Dictionary<string,uint>(StringComparer.Ordinal)
+        {
+            {"Copper",65380u},
+            {"Gold",2584u},
+            {"Sandstone1",34168u},
+            {"Sandstone2",8006u},
+            {"Sandstone3",5050u},
+            {"Crystal",14778u},
+            {"Brown",61666u},
+            {"Red",61658u},
+            {"Glowing",38966u},
+            {"SmallCave",33796u},
+            {"LargeCave",29690u},
+        };
+
+        // A mined or chopped Hollow resource regrows after this delay instead of on the next chunk load.
+        const int HollowRegrowMinutes = 45;
+        // Key: resource site. Value: 0 = seen in the world; otherwise Unix seconds when it may regrow.
+        static Dictionary<string,long> hollowRegrowth;
+        static string HollowRegrowthPath => System.IO.Path.Combine(directory,"hollow-resource-regrowth.json");
+
+        static Dictionary<string,long> HollowRegrowth()
+        {
+            if(hollowRegrowth!=null)return hollowRegrowth;
+            hollowRegrowth=new Dictionary<string,long>(StringComparer.Ordinal);
+            try
+            {
+                if(System.IO.File.Exists(HollowRegrowthPath))
+                    hollowRegrowth=Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string,long>>(System.IO.File.ReadAllText(HollowRegrowthPath))
+                        ?? new Dictionary<string,long>(StringComparer.Ordinal);
+            }
+            catch(Exception error){MelonLogger.Warning("HOLLOW_REGROWTH_UNREADABLE: "+error.Message);}
+            return hollowRegrowth;
+        }
+
+        static void SaveHollowRegrowth()
+        {
+            try { ReplaceLayoutFile(HollowRegrowthPath,Newtonsoft.Json.JsonConvert.SerializeObject(hollowRegrowth)); }
+            catch(Exception error){MelonLogger.Warning("HOLLOW_REGROWTH_SAVE_FAILED: "+error.Message);}
+        }
+
+        static void EnsureHollowResources(OverworldChunk chunk,HollowSite site,ref bool changed)
+        {
+            var regrowth=HollowRegrowth();
+            long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            bool recordChanged=false;
+            foreach(var mark in site.ResourceSites.Where(m=>chunk.Bounds.Contains(m.position)))
+            {
+                string kind=mark.name.Split(' ')[0];
+                if(!hollowResourceHashes.TryGetValue(kind,out uint hash)){
+                    MelonLogger.Warning("HOLLOW_RESOURCE_UNKNOWN "+mark.name);
+                    continue;
+                }
+                string key=FormattableString.Invariant($"{mark.name}|{mark.position.x:F1}|{mark.position.z:F1}");
+                bool present=chunk.Entities.Entities.Any(e=>e!=null && !e.IsBeingDestroyed && e.Prefab?.Hash==hash &&
+                    (e.transform.position-mark.position).sqrMagnitude<2.25f);
+                regrowth.TryGetValue(key,out long record);
+                bool known=regrowth.ContainsKey(key);
+                if(present)
+                {
+                    if(!known || record!=0){regrowth[key]=0;recordChanged=true;}
+                    continue;
+                }
+                // Gone since it was last seen: start the regrowth timer instead of respawning now.
+                if(known && record==0){regrowth[key]=now+HollowRegrowMinutes*60;recordChanged=true;continue;}
+                if(known && now<record)continue;
+                var prefab=PrefabManager.GetPrefab(hash);
+                if(!prefab){MelonLogger.Warning("HOLLOW_RESOURCE_MISSING "+mark.name);continue;}
+                var entity=SpawnHelper.Spawn(prefab,SpawnData.Default,chunk,mark.position,mark.rotation);
+                if(entity==null)continue;
+                if(kind=="Red" || kind=="Brown" || kind=="Glowing"){
+                    var body=entity.GetComponent<Rigidbody>();
+                    if(body)body.isKinematic=true;
+                }
+                changed=true;
+                regrowth[key]=0;recordChanged=true;
+                MelonLogger.Msg("HOLLOW_RESOURCE_READY "+mark.name+" prefab="+prefab.name+" at="+mark.position);
+            }
+            if(recordChanged)SaveHollowRegrowth();
         }
 
         static bool TownPrefabMatches(string actual,string expected) =>
@@ -183,6 +268,10 @@ namespace ForestRewrite
                     if (entity != null && !entity.IsBeingDestroyed) entity.SceneDestroy();
                     MelonLogger.Error($"FOREST_TOWN_STATION_FAILED {station.Name} building={building.Prefab}: {error.Message}");
                 }
+            }
+            if(building.Prefab==ShrineWorkshop){
+                var state=states.Values.FirstOrDefault(candidate=>candidate.Town!=null && ActiveTownBuildings(candidate).Contains(building));
+                if(state!=null)RetireAutomaticTownShrine(state,building,shell,ref changed);
             }
             string status = readyStations == building.Stations.Length ? "READY" : "INCOMPLETE";
             MelonLogger.Msg($"FOREST_TOWN_BUILDING_{status} {building.Prefab} chunk={chunk.ChunkIdentifier} restored={candidates.Length==1} stations={readyStations}/{building.Stations.Length}");

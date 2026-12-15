@@ -87,7 +87,7 @@ namespace ForestRewrite
             int seed = unchecked((int)(forest.Seed + 321) + grid.MinX * 2233 + grid.MinZ * 233
                 + grid.MaxX * 23 + grid.MaxZ * 7);
             var pending = new List<SpawnParameters>();
-            var terrain = For(owner).Terrain;
+            var state = For(owner);
             var timer = Stopwatch.StartNew();
             for (int x = grid.MinX; x < grid.MaxX; x++)
             {
@@ -111,7 +111,7 @@ namespace ForestRewrite
                     var edge = new PointEdge { point = position };
                     if (setup.SpawnModifiers.Process(setup, ref edge, fail, ref score))
                     {
-                        float height = terrain.GetHeightAndNormalAtPosition(position.x, position.y, out var normal);
+                        float height = ForestSurfaceGround(state, position.x, position.y, out var normal);
                         var point = new PointNormal(edge, height, normal);
                         if (setup.SpawnModifiers.Process(setup, ref point, fail, ref score))
                         {

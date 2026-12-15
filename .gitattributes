@@ -1,0 +1,5 @@
+src/Defaults/** -text
+*.png binary
+*.cache binary
+*.bytes binary
+*.bundle binary

@@ -315,9 +315,14 @@ namespace ForestRewrite
             return new BaseRiverRoute.Grade(x0,z0,before,after,cut,fill);
         }
 
-        static bool TownBlocks(ForestGenerator forest, Vector3 point, float padding = 0)
+        static bool TownBlocks(ForestGenerator forest, Vector3 point, float padding = 0, bool forestSurface = false)
         {
-            var town = For(forest).Town;
+            var state=For(forest);
+            // Structural placement reserves the whole Hollow. Ordinary surface life only
+            // needs to clear the open approach, portal and the first part of the gallery.
+            if(state.Hollow!=null && (!forestSurface || point.x < HollowJunction.x+36+padding) &&
+                state.Hollow.Near(point,padding))return true;
+            var town = state.Town;
             return town != null && town.Buildings.Any(building => building.EdgeDistance(point.x,point.z) < TownBankBlend+padding);
         }
 

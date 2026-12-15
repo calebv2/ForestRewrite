@@ -35,6 +35,11 @@ namespace ForestRewrite
             }
         }
 
+        internal void SetMaterial(Material material)
+        {
+            foreach (var part in parts) part.renderer.sharedMaterial = material;
+        }
+
         internal void SetSurface(Mesh source, Material material)
         {
             Clear();

@@ -46,7 +46,7 @@ namespace ForestRewrite
             return point.x <= bounds.min.x + inset || point.x >= bounds.max.x - inset ||
                 point.z <= bounds.min.z + inset || point.z >= bounds.max.z - inset ||
                 !For(owner).Mask.Allows(point.x, point.z, settings.EdgeInset) ||
-                TrailBlocks(owner, point, radius) || LakeBlocks(owner, point, radius) || TownBlocks(owner, point, radius) ||
+                TrailBlocks(owner, point, radius) || LakeBlocks(owner, point, radius) || TownBlocks(owner, point, radius, true) ||
                 (entranceTree && DistanceXZ(point, EntrancePoint(owner)) < EntranceClearRadius) ||
                 (owner.RiverGenerator != null && owner.RiverGenerator.Distance(new Vector2(point.x, point.z), true) < radius + 2f);
         }
@@ -55,18 +55,18 @@ namespace ForestRewrite
             ref Vector3 point, NetworkEntity moving = null)
         {
             if (!chunk.IsFullyLoaded || SurfacePopulationBlocked(owner, chunk, point, setup)) return false;
-            var terrain = For(owner).Terrain;
-            point.y = terrain.GetHeightAndNormalAtPosition(point.x, point.z, out var normal);
+            var state = For(owner);
+            point.y = ForestSurfaceGround(state, point.x, point.z, out var normal);
             bool root = IsWoodcut(setup) || setup.name == "Fruit Tree Setup" || IsForestMining(setup);
             if (normal.y < (root ? .88f : .78f)) return false;
             if (root)
             {
                 const float footprint = .85f;
                 const float tolerance = .4f;
-                if (Mathf.Abs(terrain.GetHeightAtPosition(point.x + footprint, point.z) - point.y) > tolerance ||
-                    Mathf.Abs(terrain.GetHeightAtPosition(point.x - footprint, point.z) - point.y) > tolerance ||
-                    Mathf.Abs(terrain.GetHeightAtPosition(point.x, point.z + footprint) - point.y) > tolerance ||
-                    Mathf.Abs(terrain.GetHeightAtPosition(point.x, point.z - footprint) - point.y) > tolerance) return false;
+                if (Mathf.Abs(ForestSurfaceHeight(state, point.x + footprint, point.z) - point.y) > tolerance ||
+                    Mathf.Abs(ForestSurfaceHeight(state, point.x - footprint, point.z) - point.y) > tolerance ||
+                    Mathf.Abs(ForestSurfaceHeight(state, point.x, point.z + footprint) - point.y) > tolerance ||
+                    Mathf.Abs(ForestSurfaceHeight(state, point.x, point.z - footprint) - point.y) > tolerance) return false;
             }
             return ForestCreatureClearance(point, checkRockOverhead: true, ignore: moving);
         }
@@ -99,6 +99,22 @@ namespace ForestRewrite
         {
             var current = entity.transform.position;
             if (!For(owner).Mask.Contains(current.x, current.z)) return false;
+            // A saved item that found no ground spot is not searched again this session.
+            string repairKey = SurfaceRepairKey(entity);
+            if (unresolvedSurfaceRepairs.Contains(repairKey)) return false;
+            if (!RepairSurfacePopulationItemSearch(owner, chunk, setup, entity, accepted, current))
+            {
+                // Only remember failures that do not depend on load timing or on sibling placement.
+                if (accepted == null && chunk.IsFullyLoaded && unresolvedSurfaceRepairs.Count < 20000)
+                    unresolvedSurfaceRepairs.Add(repairKey);
+                return false;
+            }
+            return true;
+        }
+
+        static bool RepairSurfacePopulationItemSearch(ForestGenerator owner, OverworldChunk chunk, PopulationSetup setup,
+            NetworkEntity entity, List<Vector3> accepted, Vector3 current)
+        {
             bool woodcut = IsWoodcut(setup);
             var point = current;
             bool Spaced(Vector3 candidate) => accepted == null || accepted.All(other => DistanceXZ(candidate, other) >= 4.5f);

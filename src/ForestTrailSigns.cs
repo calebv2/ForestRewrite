@@ -72,7 +72,11 @@ namespace ForestRewrite
                 var rows = plans.SelectMany(post => post.Boards).Select(board => board.Text).Distinct(StringComparer.Ordinal)
                     .OrderBy(label => label, StringComparer.Ordinal).Select((label, index) => new { label, row = index + 1 })
                     .ToDictionary(item => item.label, item => item.row, StringComparer.Ordinal);
-                LoadSignMaterials(signs, rows.Count);
+                // A missing shader must not alter post clearance or the scenery
+                // cache key. Clients without the art still reserve the same sites.
+                bool render = false;
+                try { LoadSignMaterials(signs, rows.Count); render = true; }
+                catch (Exception error) { MelonLogger.Warning("FOREST_TRAIL_ART_UNAVAILABLE " + error.Message); }
 #endif
                 signs.Root = new GameObject("Forest Rewrite Trail Signs");
                 signs.Root.transform.SetParent(owner.transform, false);
@@ -91,6 +95,10 @@ namespace ForestRewrite
                         Vector2.Distance(new Vector2(plan.X, plan.Z), new Vector2(board.X, board.Z)) >= 4).ToArray();
                     if (boards.Length == 0) continue;
 
+                    signs.Posts.Add(new TrailSignPost { Name = plan.Name, X = plan.X, Z = plan.Z, Boards = boards });
+#if FOREST_CLIENT
+                    if (!render) continue;
+#endif
                     var post = new GameObject(plan.Name);
                     post.transform.SetParent(signs.Root.transform, false);
                     post.transform.position = position;
@@ -99,9 +107,14 @@ namespace ForestRewrite
                     collider.center = Vector3.up * (height * .5f);
                     collider.size = new Vector3(.24f, height, .24f);
 #if FOREST_CLIENT
-                    AddSignMesh(signs, post, plan, boards, rows, height);
+                    try { AddSignMesh(signs, post, plan, boards, rows, height); }
+                    catch (Exception error)
+                    {
+                        collider.enabled = false;
+                        post.SetActive(false);
+                        MelonLogger.Warning($"FOREST_TRAIL_ART_UNAVAILABLE site={plan.Name} {error.Message}");
+                    }
 #endif
-                    signs.Posts.Add(new TrailSignPost { Name = plan.Name, X = plan.X, Z = plan.Z, Boards = boards });
                 }
 
                 access.Wayfinding = signs;

@@ -157,7 +157,7 @@ namespace ForestRewrite
                 if(!state.Mask.Allows(x,z,settings.EdgeInset+8))continue;
                 if(ExplorationClearing(forest,new Vector3(x,0,z),5))continue;
                 if(forest.RiverGenerator!=null && forest.RiverGenerator.Distance(new Vector2(x,z),true)<5)continue;
-                float height=state.Terrain.GetHeightAndNormalAtPosition(x,z,out var normal);
+                float height=ForestSurfaceGround(state,x,z,out var normal);
                 if(normal.y<0.75f)continue;
                 var point=new Vector3(x,height,z);
                 __result=new PointNormal(point,normal);break;
@@ -229,3 +229,7 @@ namespace ForestRewrite
 #endif
     }
 }
+
+
+
+

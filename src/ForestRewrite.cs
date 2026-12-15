@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections;
 using System.Collections.Concurrent;
@@ -43,6 +43,19 @@ namespace ForestRewrite
         public int EnemiesPerFolder=4;
         public int CreaturesPerFolder=2;
         public int ActiveEnemyLimit=24;
+        // Landmark and structure mob populations spawn in the numbers the stock forest authored,
+        // instead of sharing the ambient per-chunk and per-region caps.
+        // Off by default. Both are left out of the saved settings and the layout identity unless set.
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool CapLandmarkMobs=false;
+        // Build scenery caches for unvisited chunks in the background after startup.
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool SkipJoinCacheFill=false;
+        // Phantoms drift in around players in the deep forest at night. Off only when set.
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool SkipNightPhantoms=false;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool EnableDepths=false;
         public int ActiveCreatureLimit=32;
         public int SpawnAttemptsPerTick=1;
         public double MinimumSpawnIntervalSeconds=3;
@@ -61,7 +74,7 @@ namespace ForestRewrite
     }
     public sealed partial class ForestRewriteMod : MelonMod
     {
-        internal const string ModVersion="0.7.73";
+        internal const string ModVersion="0.7.147";
         const string NativeCache="The Forest", Prefix="ForestRewrite-v6.2-";
         static Settings settings;
         static ForestLayout localLayout;
@@ -82,6 +95,9 @@ namespace ForestRewrite
             public GameObject BaseRiver;
             public List<BaseRiverRoute.Grade> BaseRiverGrades;
             public ForestTownPlan Town;
+            public ForestBoundaryRidge Ridge;
+            public HollowSite Hollow;
+            public readonly List<GameObject> Watchtowers = new List<GameObject>();
             public BaseRiverRoute.Grade TownTerrain;
             public TrailLayout Trail;
 #if FOREST_CLIENT
@@ -94,6 +110,10 @@ namespace ForestRewrite
 #endif
         }
         static readonly Dictionary<ForestGenerator,State> states=new Dictionary<ForestGenerator,State>();
+#if FOREST_CLIENT
+        // Forests left unmodified for this session because the server could not be confirmed.
+        static readonly HashSet<ForestGenerator> nativeFallback=new HashSet<ForestGenerator>();
+#endif
         static readonly AsyncLocal<ForestGenerator> terrainScope=new AsyncLocal<ForestGenerator>();
         static readonly AsyncLocal<ForestGenerator> fillScope=new AsyncLocal<ForestGenerator>();
         sealed class ForestJob : MainThreadJobHandler.Entry
@@ -123,9 +143,11 @@ namespace ForestRewrite
         {
 #if !FOREST_CLIENT
             UpdateExploration();
+            UpdateDepths();
 #endif
             if(!ready)return;
             UpdateCaveMarkers();
+            UpdateDepthsLiftCranks();
             // Pump through MelonLoader, whose Update is independent of streamed scene objects.
             var timer=System.Diagnostics.Stopwatch.StartNew();
             while(timer.Elapsed.TotalMilliseconds<1.5 && (currentJob!=null || fillJobs.TryDequeue(out currentJob))) {
@@ -138,6 +160,7 @@ namespace ForestRewrite
             RecordForestWork("jobs",timer.Elapsed.TotalMilliseconds);
             ReportForestWork();
 #if FOREST_CLIENT
+            UpdateForestDetail();
             UpdateForestTownVisuals();
             return;
 #else
@@ -149,6 +172,9 @@ namespace ForestRewrite
                 RunAmbientSpawns();
                 RunNativeSpawnRetry();
                 RunDailyChestRefills();
+                RunNightPhantoms();
+                RunDepthsCreatures();
+                PruneForestMobTracking();
             }
             foreach(var forest in states.Keys.ToArray()) {
                 var task=forest.GetGenerationAsync();
@@ -236,7 +262,13 @@ namespace ForestRewrite
         public override void OnInitializeMelon()
         {
             directory=Path.Combine(Environment.CurrentDirectory,"UserData","ForestRewrite");
-            var harmony=new HarmonyLib.Harmony("caleb.att.forest-rewrite.v2");
+#if FOREST_CLIENT
+            var harmony=new HarmonyLib.Harmony("caleb.att.forest-rewrite.client");
+#else
+            var harmony=new HarmonyLib.Harmony("caleb.att.forest-rewrite.server");
+#endif
+            try { RegisterForestDiscoveryMap(); }
+            catch(Exception e) { MelonLogger.Error("FOREST_MAP_REGISTRATION_FAILED (saved player maps may not load): "+e); }
             try {
                 InstallMissingDefaults();
                 localLayout=ParseForestLayout(layoutFileNames.Select(name=>File.ReadAllText(Path.Combine(directory,name))).ToArray());
@@ -254,6 +286,12 @@ namespace ForestRewrite
 #endif
                 foreach(string name in new[]{"outline","terrain","seed","sizeX","sizeZ","forestGeneration","randomPointCount","hardLimit","cache","entrances","initialMaximumNearbyDistance","maximumNearbyDistance","generation"})Field(typeof(ForestGenerator),name);
                 foreach(string name in new[]{"SetupConstants","GenerateInternalAsync","GenerateTerrain","GenerateAsync","GetChunkInstructionsAsync"})Method(typeof(ForestGenerator),name);
+#if !FOREST_CLIENT
+                Patch(harmony,typeof(Player),"GetRespawnPoint",nameof(ResetRetiredTownSpawn));
+#endif
+#if FOREST_CLIENT
+                HollowCreatureAudio.Install(harmony);
+#endif
                 Patch(harmony,typeof(ForestGenerator),"GenerateAsync","GeneratePrefix");
                 Patch(harmony,typeof(ForestGenerator),"WeightToEdge",null,"HillNodesPostfix");
                 Patch(harmony,typeof(BiomeSphereGenerator),"Modify","BiomeRegionsPrefix");
@@ -273,7 +311,7 @@ namespace ForestRewrite
                 Patch(harmony,typeof(ForestGenerator),"ReleaseStatic",null,"ReleaseBakedChunk");
                 Patch(harmony,typeof(ForestGenerator),"RequestDynamic","DynamicPrefix");
                 Patch(harmony,typeof(ForestGenerator),"OnDestroy",null,"DestroyPostfix");
-                Patch(harmony,typeof(TerrainAccess),"ApplyHeights","HeightPrefix");
+                Patch(harmony,typeof(TerrainAccess),"ApplyHeights",nameof(HeightPrefix),nameof(HeightApplied));
                 Patch(harmony,typeof(TerrainAccess),"ApplySplat","SplatPrefix");
                 harmony.Patch(AccessTools.Constructor(typeof(SpawnParameters),new[]{typeof(ForestGeneration),typeof(PointNormal),typeof(SpawnData)}),prefix:new HarmonyMethod(typeof(ForestRewriteMod),nameof(SafeSpawnParameters)));
                 Patch(harmony,typeof(SpawnInstruction),"Execute","PlacementPrefix","SceneryPerformancePostfix");
@@ -293,9 +331,10 @@ namespace ForestRewrite
                 Patch(harmony,typeof(Chunk),"ContentIsFullyLoaded",null,"NativeContentLoaded");
                 InstallDailyChestHooks(harmony);
                 InstallForestPoisonHooks(harmony);
-                InstallLakeMobHooks(harmony);
+                InstallLakeMobHooks(harmony);InstallAgentGuard(harmony);InstallForestNavigationFloor(harmony);
                 Patch(harmony,typeof(PopulationSample),"CheckSpawned","NativePopulationBudget","PreserveNativePopulation");
                 Patch(harmony,typeof(PopulationSample),"RegisterRemoveMethod",null,"NativeMobRegistered");
+                Patch(harmony,typeof(PopulationSample),"Destroy",null,"NativeSampleDestroyed");
                 Patch(harmony,typeof(HealthObject),"OnKilled","ForestMobKilled");
                 harmony.Patch(Method(typeof(PopulationSample),"SpawnRandom"),prefix:new HarmonyMethod(typeof(ForestRewriteMod),nameof(ForestEncounterSpawnScope)),
                     finalizer:new HarmonyMethod(typeof(ForestRewriteMod),nameof(ForestEncounterSpawnScopeEnd)));
@@ -316,6 +355,7 @@ namespace ForestRewrite
                 harmony.Patch(pointMethod,prefix:new HarmonyMethod(typeof(ForestRewriteMod),nameof(TreePointPrefix)),postfix:new HarmonyMethod(typeof(ForestRewriteMod),nameof(PointPostfix)));
 #endif
                 InstallExplorationPatches(harmony);
+                InstallDepthsPatches(harmony);
                 InstallForestMapBoards(harmony);
                 ready=true;
 #if FOREST_CLIENT
@@ -330,6 +370,9 @@ namespace ForestRewrite
         static bool GeneratePrefix(ForestGenerator __instance,ref Task<ForestGeneration> __result)
         {
             if(!Target(__instance))return true;
+#if FOREST_CLIENT
+            if(nativeFallback.Contains(__instance))return true;
+#endif
 #if !FOREST_CLIENT
             if(standaloneSceneryWorker != null && __instance.Cache == NativeCache)
                 Set(__instance, "seed", standaloneSceneryWorker.ExpectedSeed);
@@ -355,8 +398,17 @@ namespace ForestRewrite
                     stage="layout-sync";
                     server=JoinedServerInfo.Current;
                     scene=NetworkSceneManager.Current;
-                    layout=await GetJoinedForestLayout(server,seed)??localLayout;
+                    var sync=await ResolveJoinedForestLayout(server,seed);
                     if(!InSameWorld())throw new OperationCanceledException("Forest connection changed during layout sync.");
+                    if(sync.Outcome==LayoutSyncOutcome.Mismatch)
+                        throw new InvalidDataException($"Forest Rewrite terrain mismatch for seed {seed}. {sync.Reason}. Install the matching ForestRewrite.Client.dll and reconnect.");
+                    if(sync.Outcome!=LayoutSyncOutcome.Synced) {
+                        // Build the unmodified game forest so the client matches a server it cannot confirm.
+                        MelonLogger.Warning($"FOREST_REWRITE_NATIVE_FALLBACK seed={seed} reason={sync.Reason}; this session uses the unmodified forest.");
+                        nativeFallback.Add(forest);
+                        return await (Task<ForestGeneration>)Method(typeof(ForestGenerator),"GenerateAsync").Invoke(forest,null);
+                    }
+                    layout=sync.Layout;
                     settings=layout.Settings;
 #endif
                     Prepare(forest,layout);
@@ -370,7 +422,14 @@ namespace ForestRewrite
 #endif
                 await PrepareBakedTrial(forest);
                 bool premade=bakedTrials.ContainsKey(forest);
-                if(!premade)nodeCache=CacheManager.GetCacheName("Forest Nodes "+state.Cache,null,seed);
+                if(!premade)
+                {
+                    await UsePinnedForest(forest,state,seed);
+#if FOREST_CLIENT
+                    if(!InSameWorld()) throw new OperationCanceledException("Forest connection changed during terrain setup.");
+#endif
+                    nodeCache=CacheManager.GetCacheName("Forest Nodes "+state.Cache,null,seed);
+                }
                 async Task<ForestGeneration> GenerateNodes() {
                     var generated=new ForestGeneration {Generator=forest};generated.SetSeed((uint)seed);
                     // Native sorting uses a fixed 51x51 grid. Cover physical terrain size, not heightmap sample count.
@@ -408,9 +467,10 @@ namespace ForestRewrite
                 if(!premade) {
 #if FOREST_CLIENT
                     stage="forest-terrain";
+                    await VerifyTerrainCache(forest,state.Layout,seed);
+                    if(!InSameWorld()) throw new OperationCanceledException("Forest connection changed during terrain verification.");
 #endif
-                    var previous=terrainScope.Value;terrainScope.Value=forest;
-                    try {await (Task)Call(forest,"GenerateTerrain",result);}finally {terrainScope.Value=previous;}
+                    await GenerateVerifiedTerrain(forest,result,seed);
 #if FOREST_CLIENT
                     if(!InSameWorld())throw new OperationCanceledException("Forest connection changed during terrain loading.");
                     stage="terrain-overlays";
@@ -419,6 +479,10 @@ namespace ForestRewrite
                     CompleteBaseRiver(forest);
                     PrepareForestTown(forest,seed);
                     ApplyForestTrail(forest,seed);
+                    PrepareRedwoodsHollow(forest,seed);
+                    PrepareWatchtower(forest,seed);
+                    PrepareForestBoundaryRidge(state,seed);
+                    SynchronizeForestTerrain(state);
                 }
 #if FOREST_CLIENT
                 stage="scenery-setup";
@@ -434,10 +498,15 @@ namespace ForestRewrite
 #endif
                 if(!premade) {
 #if FOREST_CLIENT
+                    if (state.Layout.SceneryKey != null && state.Layout.SceneryKey != state.StaticKey)
+                    {
+                        MelonLogger.Warning($"FOREST_CACHE_KEY_SYNC local={state.StaticKey} server={state.Layout.SceneryKey}");
+                        state.StaticKey=state.Layout.SceneryKey;
+                    }
                     BeginForestCacheRefresh(forest);
                     _ = PrefetchForestOnJoin(forest);
 #else
-                    if(state.RetireLayoutOffer==null)state.RetireLayoutOffer=PublishForestLayout(state.Layout,seed);
+                    if(state.RetireLayoutOffer==null)state.RetireLayoutOffer=await PublishForestLayout(state.Layout,seed,forest.Cache,state.StaticKey);
                     _ = PublishJoinCacheReadiness(forest);
 #endif
                 }
@@ -475,7 +544,9 @@ namespace ForestRewrite
             Set(forest,"maximumNearbyDistance",Get<float>(forest,"maximumNearbyDistance")*spacing);
             foreach(var fill in forest.GetComponentsInChildren<ForestFill>(true))Set(fill,"step",settings.FillSpacing);
             states.Add(forest,new State {Mask=mask,Terrain=terrain,Cache=cache,Layout=layout});chunkLocks.Add(forest,new SemaphoreSlim(1,1));
-            PrepareBiomesAndTrees(forest);
+            // A failure here must not leave a half-registered forest that a retry would treat as prepared.
+            try { PrepareBiomesAndTrees(forest); }
+            catch { states.Remove(forest);chunkLocks.Remove(forest);regionBiomes.Remove(forest);throw; }
             File.WriteAllText(Path.Combine(directory,"effective-plan.json"),JsonConvert.SerializeObject(new {cache,boundary=mask.Points,areaSquareKilometers=mask.Area/1000000,terrainMinimum=new Point(terrain.Offset.x,terrain.Offset.y,terrain.Offset.z),terrainSize=new Point(terrain.Size.x,terrain.Size.y,terrain.Size.z)},Formatting.Indented,new JsonSerializerSettings {ReferenceLoopHandling=ReferenceLoopHandling.Ignore}));
             MelonLogger.Msg("FOREST_REWRITE_APPLIED effectiveKm2="+(mask.Area/1000000).ToString("F3")+" points="+outline.Length);
         }
@@ -592,7 +663,12 @@ namespace ForestRewrite
         }
         static void DestroyPostfix(ForestGenerator __instance)
         {
-            if (states.TryGetValue(__instance, out var state)) state.SceneryLifetime.Cancel();
+#if FOREST_CLIENT
+            nativeFallback.Remove(__instance);
+#endif
+            // Only the modified forest owns the shared performance and population state.
+            if (!states.TryGetValue(__instance, out var state)) return;
+            state.SceneryLifetime.Cancel();
 #if FOREST_CLIENT
             state?.CacheRefresh?.Lifetime.Cancel();
 #else
@@ -600,6 +676,8 @@ namespace ForestRewrite
             ClearTreeGroves(__instance);
             state?.RetireLayoutOffer?.Invoke();
 #endif
+            state?.Ridge?.Restore();
+            if(states.TryGetValue(__instance,out var hollowState))ReleaseHollow(hollowState,hollowState.Hollow);
             ClearForestPerformance();ClearBakedTrial(__instance);ReleaseForestTrail(__instance);ReleaseForestLake(__instance);ReleaseBaseRiver(__instance);RestoreTownTerrain(__instance);states.Remove(__instance);chunkLocks.Remove(__instance);regionBiomes.Remove(__instance);restoredStructures.Remove(__instance);ClearExploration(__instance);
         }
 
@@ -621,7 +699,9 @@ namespace ForestRewrite
 
         static void HeightPrefix(TerrainAccess __instance)
         {
-            var forest=terrainScope.Value;if(!Modified(forest)||For(forest).Terrain!=__instance.Terrain||__instance.Heights==null)return;
+            var forest=terrainScope.Value;
+            CheckBaseHeights(forest,__instance);
+            if(!Modified(forest)||For(forest).Terrain!=__instance.Terrain||__instance.Heights==null)return;
             var mask=For(forest).Mask;var old=__instance.Terrain.TerrainData.GetHeights(__instance.X,__instance.Y,__instance.HeightsWidth,__instance.HeightsHeight);
             var offset=__instance.Terrain.Offset;var unit=__instance.Terrain.Unit;
             for(int z=0;z<__instance.HeightsHeight;z++)for(int x=0;x<__instance.HeightsWidth;x++) {
@@ -644,12 +724,29 @@ namespace ForestRewrite
             float lakePadding = instruction is ForestGCoreInstruction
                 ? LandmarkLakePadding(forest, position, Get<uint>(instruction,"contentId"), radius)
                 : Mathf.Min(radius, 80);
+            var hollow=For(forest).Hollow;
+            bool surface=hollow!=null && hollow.Near(position,5) && instruction is SpawnInstruction scenery &&
+                !SceneryGroundingProfile(Get<uint>(scenery,"contentId")).Protected;
             return !LakeBlocks(forest,position,lakePadding)
-                && !TownBlocks(forest,position,Mathf.Min(radius,5))
+                && !TownBlocks(forest,position,Mathf.Min(radius,5),surface)
                 && (!(instruction is SpawnInstruction spawn) || !TownRockOverlap(forest,spawn,position,radius))
-                && !TrailBlocks(forest,position,TrailSceneryPadding(instruction,radius))
+                && !TrailBlocks(forest,position,instruction is ForestGCoreInstruction ? LandmarkTrailPadding(forest,position,Get<uint>(instruction,"contentId"),radius) : TrailSceneryPadding(instruction,radius))
                 && !ReservedExplorationPlacement(forest,position,radius,instruction)
                 && For(forest).Mask.Allows(position.x,position.z,settings.EdgeInset+radius);
+        }
+        // A planned landmark was already checked against the trail with its own footprint.
+        // The generic core radius adds 100 m, which capped at 35 m here and silently dropped
+        // every planned camp, well, shaft or tower that sits 12-35 m from a trail.
+        static float LandmarkTrailPadding(ForestGenerator forest, Vector3 position, uint pieceId, float radius)
+        {
+            bool Matches(Landmark site) => site.Piece.Index == pieceId &&
+                Vector3.Distance(LandmarkPosition(site), position) < .1f;
+
+            var site = landmarks.TryGetValue(forest, out var sites) ? sites.Find(Matches) : null;
+            if (site == null && restoredStructures.TryGetValue(forest, out var towers)) site = towers.Find(Matches);
+            if (site == null) return Mathf.Min(radius, 35f);
+            float footprint = site.Radius > 0 ? site.Radius : (site.Piece.Prefab as GenerationCore)?.MaximumRadius ?? site.Node.Radius;
+            return Mathf.Min(footprint, 35f);
         }
         static float LandmarkLakePadding(ForestGenerator forest, Vector3 position, uint pieceId, float radius)
         {
@@ -681,6 +778,14 @@ namespace ForestRewrite
                     || !KeepWoodlandScenery(spawn,forest,position) || !KeepDecoration(spawn,position))return false;
                 try
                 {
+                    // Some native generators still send a pivot at the excavated terrain.
+                    // A cached or already-grounded surface instruction must stay at its own height.
+                    var hollow=For(forest).Hollow;
+                    if(hollow!=null && hollow.TrySurface(position.x,position.z,out var surface,out _) &&
+                        position.y<surface-2 && !SceneryGroundingProfile(Get<uint>(spawn,"contentId")).Protected){
+                        position.y=surface;
+                        Set(spawn,"position",position);
+                    }
                     var support=MeasureScenerySupport(forest,spawn,position);
                     if(support.Lowered)
                     {
@@ -800,8 +905,9 @@ namespace ForestRewrite
         {
             var forest=__instance.GetComponentInParent<ForestGenerator>();if(!Modified(forest))return true;if(!Overlaps(forest,chunk))return false;
             var definition=Get<PopulationSetup>(__instance,"definition");
-            if(IsWoodcut(definition))return chunk is OverworldChunk location && TryTreeGrove(forest,location,out _) && !WoodcutFolders(location).Any();
-            return !UnityEngine.Object.FindObjectsOfType<BasicPopulationFolder>().Any(f=>f.Entity!=null && f.Entity.Chunk==chunk && f.Definition==definition);
+            if(IsWoodcut(definition))return chunk is OverworldChunk location && TryTreeGrove(forest,location,out _) && !WoodcutFolders(location).Any() && ClaimFolderRequest(chunk,definition);
+            if(ChunkHasPopulationFolder(chunk,d=>d==definition,false))return false;
+            return ClaimFolderRequest(chunk,definition);
         }
         static bool PerChunkPrefix(PerChunkForestSpawner __instance,LocationChunk chunk) {var forest=__instance.GetComponentInParent<ForestGenerator>();return !Modified(forest)||Overlaps(forest,chunk);}
         static int Kind(BasicPopulation population)
@@ -865,7 +971,7 @@ namespace ForestRewrite
             if(!ready||!__result.HasValue)return;
             var streamer=__instance.Entity?.Chunk?.ProceduralStreamer as ForestChunk;if(streamer==null)return;
             var p=__result.Value.point;var forests=streamer.Forests.Where(Modified).ToArray();
-            if(forests.Length>0 && !forests.Any(f=>For(f).Mask.Allows(p.x,p.z,settings.EdgeInset)&&!LakeBlocks(f,p)&&!TownBlocks(f,p)&&!TrailBlocks(f,p,1.5f)))__result=null;
+            if(forests.Length>0 && !forests.Any(f=>For(f).Mask.Allows(p.x,p.z,settings.EdgeInset)&&!LakeBlocks(f,p)&&!TownBlocks(f,p,0,true)&&!TrailBlocks(f,p,1.5f)))__result=null;
         }
         static bool PopulationSpawnPrefix(IPopulationFolder folder,ref BasicPopulationItem __result)
         {
@@ -911,6 +1017,9 @@ namespace ForestRewrite
             }
             var prefab=nativePassed ? (kind==1 ? ResolveAmbientEnemyPrefab(parameters) : parameters.prefab as NetworkPrefab) : null;
             if(kind!=0) {
+                if(!(folder.Entity.Chunk is OverworldChunk mobChunk) ||
+                    !TrySurfacePopulationGround(owner,mobChunk,folder.Definition,ref parameters.position) ||
+                    !ForestFloorSupportsCreature(owner,parameters.position))return false;
                 string biome=(groundBiome!=null || mobLimitPlan.HasLimits || (prefab!=null && IsGoteraHash(prefab.Hash))) ?
                     PrimaryBiome(manager,parameters.position)?.Biome?.name : null;
                 if(groundBiome!=null && biome!=groundBiome.Biome.name)
@@ -923,15 +1032,43 @@ namespace ForestRewrite
             // Native timber distributions include Gotera mimics. New timber folders must not
             // become an uncapped enemy source; standard enemy folders handle forest mobs.
             if(IsWoodcut(folder.Definition) && prefab.GetComponent<Alta.Woodcutting.TreeSpawner>()==null && prefab.GetComponent<Alta.Woodcutting.WoodcutTree>()==null)return false;
-            if(!For(owner).Mask.Allows(parameters.position.x,parameters.position.z,settings.EdgeInset)||LakeBlocks(owner,parameters.position)||TownBlocks(owner,parameters.position)||TrailBlocks(owner,parameters.position,1.5f))return false;
+            if(!For(owner).Mask.Allows(parameters.position.x,parameters.position.z,settings.EdgeInset)||LakeBlocks(owner,parameters.position)||TownBlocks(owner,parameters.position,0,true)||WatchtowerBlocks(parameters.position,2)||TrailBlocks(owner,parameters.position,1.5f))return false;
             if(IsWoodcut(folder.Definition) && (!(folder.Entity.Chunk is OverworldChunk treeChunk) ||
                 !TryPlaceWoodcutRoot(owner,treeChunk,ref parameters.position)))return false;
-            if(!IsWoodcut(folder.Definition) && (IsResource(folder.Definition) || kind!=0) &&
+            // Native wood-specific Gotera setups can resolve a creature without
+            // using the generic enemy setup or its earlier grounding check.
+            bool nativeGotera=kind==0 && IsGotera(prefab);
+            if(!IsWoodcut(folder.Definition) && kind==0 && (IsResource(folder.Definition) || nativeGotera) &&
                 (!(folder.Entity.Chunk is OverworldChunk spawnChunk) ||
-                 !TrySurfacePopulationGround(owner,spawnChunk,folder.Definition,ref parameters.position)))return false;
+                 !TrySurfacePopulationGround(owner,spawnChunk,folder.Definition,ref parameters.position) ||
+                 (nativeGotera && !ForestFloorSupportsCreature(owner,parameters.position))))return false;
             var entity=SpawnHelper.Spawn(prefab,spawnData,folder.Entity,folder.Definition.IsClearingOnUnload?SaveMode.Ignore:SaveMode.Child,parameters.position,parameters.rotation);
             if(entity!=null){if(kind!=0)CrowdSpent(folder.Entity.Chunk,kind);if(nativePassed)setup.SpawnModifiers.Process(setup,entity,0.1f,ref score);__result=BasicPopulationItem.Create(folder.Population,entity);if(IsWoodcut(folder.Definition))RecordTreeSpawn(prefab.name);}return false;
         }
 #endif
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

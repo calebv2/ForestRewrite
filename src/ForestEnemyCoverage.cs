@@ -25,14 +25,15 @@ namespace ForestRewrite {
 
         static void LoadedEnemiesPostfix(Chunk chunk) {
             if(!ready || sceneryWorkerMode || !NetworkSceneManager.IsServer || !(chunk is OverworldChunk location) || !chunk.IsLoaded || !states.Keys.Any(f=>Overlaps(f,location)))return;
+            try { EnsureForestNavigation(location); } catch(Exception e) { MelonLogger.Error("FOREST_NAV_FLOOR_FAILED: "+e); }
             try {
                 foreach(var name in new[]{"Forest Biome Enemy Setup","Forest Biome Creature Setup"}) {
                     int cap=name=="Forest Biome Enemy Setup"?settings.EnemiesPerFolder:settings.CreaturesPerFolder;
                     if(cap<=0)continue;
-                    if(UnityEngine.Object.FindObjectsOfType<BasicPopulationFolder>().Any(f=>f.Entity?.Chunk==chunk && f.Definition?.name==name))continue;
-                    if(UnityEngine.Object.FindObjectsOfType<PopulationPath>().Any(f=>f.Entity?.Chunk==chunk && f.Definition?.name==name && f.Edge!=null))continue;
+                    if(ChunkHasPopulationFolder(chunk,d=>d?.name==name,true))continue;
                     var setup=name=="Forest Biome Enemy Setup"?forestEnemySetup:forestWildlifeSetup;
                     if(setup==null || forestPopulationPrefab==null)throw new InvalidOperationException("Missing native population resource: "+name);
+                    if(!ClaimFolderRequest(chunk,setup))continue;
                     float area=location.Bounds.size.x*location.Bounds.size.z;
                     float rate=setup.SpawnRate.MapPopulationPerSquareMeter;
                     if(area<=0 || rate<=0)throw new InvalidOperationException("Invalid population density: "+name);
@@ -41,6 +42,7 @@ namespace ForestRewrite {
                         beforeChunk.GetComponent<BasicPopulationFolder>().Setup(setup,area,density,true);
                         beforeChunk.transform.position=location.transform.position;
                     });
+                    InvalidateSceneScans();
                     if(entity!=null)MelonLogger.Msg("FOREST_REWRITE_POPULATION_COVERAGE chunk="+chunk.ChunkIdentifier+" setup="+name+" baseCap="+cap);
                 }
             }catch(Exception e){MelonLogger.Error("FOREST_REWRITE_POPULATION_COVERAGE_FAILED: "+e);}

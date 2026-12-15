@@ -453,6 +453,44 @@ namespace ForestRewrite
             }
         }
 #else
+        // Chunks nobody has visited have no scenery cache, so the join download is never offered
+        // and the first visitor waits while the chunk is generated. Build the missing ones a little
+        // at a time after startup, resting four times as long as each build took.
+        static bool joinCacheFillRunning, joinCacheFillDone;
+        static async Task FillMissingJoinCache(ForestGenerator owner, ServerHandler server, string folder)
+        {
+            if (joinCacheFillRunning || joinCacheFillDone || settings.SkipJoinCacheFill) return;
+            joinCacheFillRunning = true;
+            int built = 0, failed = 0;
+            try
+            {
+                await Task.Delay(180000);
+                if (!owner || !ReferenceEquals(server, ServerHandler.Current)) return;
+                var generation = owner.GetGenerated();
+                var chunks = ForestSceneryChunks(owner);
+                MelonLogger.Msg("FOREST_JOIN_CACHE_FILL_START chunks=" + chunks.Length);
+                foreach (var chunk in chunks)
+                {
+                    if (!owner || !ReferenceEquals(server, ServerHandler.Current)) return;
+                    if (IsCompleteForestCache(Path.Combine(folder, StaticSceneryCacheName(owner, chunk)))) continue;
+                    var timer = System.Diagnostics.Stopwatch.StartNew();
+                    try { await BuildChunk(owner, chunk, generation); built++; }
+                    catch (Exception error)
+                    {
+                        if (failed++ == 0) MelonLogger.Warning("FOREST_JOIN_CACHE_FILL_CHUNK_FAILED " + chunk.ChunkIdentifier + ": " + error.GetBaseException().Message);
+                    }
+                    double elapsed = timer.Elapsed.TotalMilliseconds;
+                    RecordForestWork("joinCacheFill", elapsed);
+                    if (built % 20 == 0 && built > 0) MelonLogger.Msg("FOREST_JOIN_CACHE_FILL_PROGRESS built=" + built + " failed=" + failed);
+                    await Task.Delay((int)Math.Max(3000, Math.Min(30000, elapsed * 4)));
+                }
+                joinCacheFillDone = true;
+                MelonLogger.Msg("FOREST_JOIN_CACHE_FILL_COMPLETE built=" + built + " failed=" + failed);
+            }
+            catch (Exception error) { MelonLogger.Warning("FOREST_JOIN_CACHE_FILL_FAILED built=" + built + ": " + error.GetBaseException().Message); }
+            finally { joinCacheFillRunning = false; }
+            if (joinCacheFillDone && failed == 0 && built > 0) await PublishJoinCacheReadiness(owner);
+        }
         static async Task PublishJoinCacheReadiness(ForestGenerator owner)
         {
             try
@@ -471,6 +509,7 @@ namespace ForestRewrite
                 {
                     if (File.Exists(readyPath)) await manager.CleanCache(readyName);
                     MelonLogger.Msg("FOREST_JOIN_CACHE_WAIT missing=" + missing + " total=" + names.Length + "; normal streaming available");
+                    if (names.Length != 0) _ = FillMissingJoinCache(owner, server, folder);
                     return;
                 }
 

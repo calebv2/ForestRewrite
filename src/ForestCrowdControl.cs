@@ -69,9 +69,11 @@ namespace ForestRewrite {
   static bool NeedsNativeRetry(PopulationSample sample) => sample?.Chunk is OverworldChunk chunk && chunk.IsFullyLoaded &&
    sample.IsInitialized && OurNativePopulation(sample) && sample.Parent.Entity!=null && !sample.Parent.Entity.IsBeingDestroyed &&
    NativeSpawnTarget(sample)>sample.SpawnedEntities.Count;
+  static bool NativeSampleStillLoading(PopulationSample sample) => !settings.CapLandmarkMobs && sample?.Chunk is OverworldChunk chunk &&
+   !chunk.IsFullyLoaded && sample.Parent?.Entity!=null && !sample.Parent.Entity.IsBeingDestroyed && OurNativePopulation(sample);
   static void QueueNativeSpawnRetry(PopulationSample sample) {
-   if(!NeedsNativeRetry(sample) || Get<bool>(sample,"isOneOff") || !nativeSpawnPending.Add(sample))return;
-   nativeSpawnRetries.Enqueue(new NativeSpawnRetry {Sample=sample,After=Time.realtimeSinceStartup+5});
+   if(!(NeedsNativeRetry(sample) || NativeSampleStillLoading(sample)) || Get<bool>(sample,"isOneOff") || !nativeSpawnPending.Add(sample))return;
+   nativeSpawnRetries.Enqueue(new NativeSpawnRetry {Sample=sample,After=Time.realtimeSinceStartup+5,Remaining=settings.CapLandmarkMobs?3:40});
   }
   static void RunNativeSpawnRetry() {
    if(nativeSpawnRetries.Count==0)return;
@@ -79,7 +81,11 @@ namespace ForestRewrite {
    if(now<nextNativeSpawnRetry || now<nativeSpawnRetries.Peek().After)return;
    var retry=nativeSpawnRetries.Dequeue();
    var sample=retry.Sample;
-   if(!NeedsNativeRetry(sample)) {nativeSpawnPending.Remove(sample);return;}
+   if(!NeedsNativeRetry(sample)) {
+    // The first check runs while the chunk is still loading. Wait for it instead of giving up until the 30 minute tick.
+    if(NativeSampleStillLoading(sample) && --retry.Remaining>0) {retry.After=now+5;nativeSpawnRetries.Enqueue(retry);return;}
+    nativeSpawnPending.Remove(sample);return;
+   }
    nextNativeSpawnRetry=now+.15f;
    try {sample.CheckSpawned();}
    catch(Exception error) {retry.Remaining=1;MelonLogger.Warning("FOREST_NATIVE_SPAWN_RETRY_FAILED: "+error.Message);}
@@ -187,3 +193,5 @@ namespace ForestRewrite {
  }
 }
 #endif
+
+
