@@ -126,7 +126,7 @@ namespace ForestRewrite
             internal static Mesh Get(string id)
             {
                 if(models.TryGetValue(id,out var cached) && cached) return cached;
-                using(var data=typeof(ForestRewriteMod).Assembly.GetManifestResourceStream("ForestRewrite.CottageFurniture"))
+                using(var data=ForestAssets.Assembly.GetManifestResourceStream("ForestRewrite.CottageFurniture"))
                 using(var reader=new BinaryReader(data))
                     while(data.Position<data.Length)
                     {

@@ -49,7 +49,7 @@ namespace ForestRewrite
         static void LoadShaders()
         {
             if (rockShader && detailShader && pondShader && cascadeShader) return;
-            using(var stream=typeof(HollowCrystalLighting).Assembly.GetManifestResourceStream("ForestRewrite.HollowLight"))
+            using(var stream=ForestAssets.Assembly.GetManifestResourceStream("ForestRewrite.HollowLight"))
             {
                 var bundle=AssetBundle.LoadFromStream(stream);
                 if (!bundle) throw new InvalidOperationException("Missing Hollow light bundle");

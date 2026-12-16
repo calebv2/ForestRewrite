@@ -97,3 +97,44 @@ foreach ($role in @('Server', 'Client')) {
     if ($LASTEXITCODE -ne 0) { throw "Forest Rewrite $role compilation failed." }
     Write-Output "Built $dll"
 }
+
+# The all-in-one file: both roles without their data, plus one shared copy of it. It starts the
+# server role in a dedicated server and the client role in a player's game.
+$folder = (New-Item -ItemType Directory -Path (Join-Path $Output 'AllInOne') -Force).FullName
+$version = Select-String -LiteralPath (Join-Path $PSScriptRoot 'ForestRewrite.cs') -Pattern 'const string ModVersion\s*=\s*"([0-9.]+)"'
+if (-not $version) { throw 'Forest Rewrite version missing.' }
+$versionFile = Join-Path $folder 'Version.cs'
+Set-Content -LiteralPath $versionFile -Encoding utf8 -Value ('namespace ForestRewriteAllInOne { public sealed partial class Loader { internal const string Version = "' + $version.Matches[0].Groups[1].Value + '"; } }')
+$halves = @()
+foreach ($role in @('Server', 'Client')) {
+    $half = Join-Path $folder "ForestRewrite.$role.dll"
+    $arguments = @(
+        '/nologo', '/target:library', '/langversion:8', '/nostdlib+', '/warnaserror+', '/optimize+'
+        "/define:FOREST_$($role.ToUpperInvariant())"
+        ('/out:"{0}"' -f $half)
+        $references | ForEach-Object { '/reference:"{0}"' -f $_ }
+        $sources | ForEach-Object { '"{0}"' -f $_.FullName }
+    )
+    $response = Join-Path $folder "$role.rsp"
+    $arguments | Set-Content -LiteralPath $response -Encoding utf8
+    & $Compiler ('@' + $response)
+    if ($LASTEXITCODE -ne 0) { throw "Forest Rewrite all-in-one $role half failed to compile." }
+    $halves += '/resource:"{0}",AllInOne.{1}' -f $half, $role
+}
+$dll = Join-Path $folder 'ForestRewrite.AllInOne.dll'
+$arguments = @(
+    '/nologo', '/target:library', '/langversion:8', '/nostdlib+', '/warnaserror+', '/optimize+'
+    ('/out:"{0}"' -f $dll)
+    $halves
+    $sharedResources
+    $clientResources
+    $references | ForEach-Object { '/reference:"{0}"' -f $_ }
+    ('"{0}"' -f (Join-Path $PSScriptRoot 'AllInOne/Loader.cs'))
+    ('"{0}"' -f $versionFile)
+)
+$response = Join-Path $folder 'AllInOne.rsp'
+$arguments | Set-Content -LiteralPath $response -Encoding utf8
+& $Compiler ('@' + $response)
+if ($LASTEXITCODE -ne 0) { throw 'The all-in-one file failed to compile.' }
+Remove-Item -LiteralPath (Join-Path $folder 'ForestRewrite.Server.dll'), (Join-Path $folder 'ForestRewrite.Client.dll')
+Write-Output "Built $dll"

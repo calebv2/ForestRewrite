@@ -22,16 +22,20 @@ The numbered squares mark the five discovery boards. Below the forest map are a 
 - **Night phantoms:** phantoms drift in around players in the deep forest after dark.
 - **Forest detail menu:** press F9 on the PC client to lower small plants, scenery shadows and distant detail. Use the arrow keys to change a setting.
 
-## Install version 0.7.147
+## Install version 0.7.148
 
 You need the Windows PC game build, MelonLoader 0.7.3 and SyncLib 1.1.1. Install both separately.
 
-1. Download the server and client packages from the [GitHub release](https://github.com/calebv2/ForestRewrite/releases/tag/v0.7.147).
-2. Stop the server and replace any earlier Forest Rewrite server DLL in its `Mods` folder.
-3. Each player closes the game and replaces any earlier Forest Rewrite client DLL in their own `Mods` folder.
-4. Start the server, then the updated clients. Missing configuration files are created on first run.
+The easiest download is the **all-in-one** package: one `ForestRewrite.AllInOne.dll` for the server and for every player. It starts the server half in a dedicated server and the player half in the game. A server and a game that share one game folder can share this one file.
 
-**Update the server and every client together.** Version 0.7.73 does not work with this version on the other side.
+1. Download `ForestRewrite-0.7.148-AllInOne.zip` from the [GitHub release](https://github.com/calebv2/ForestRewrite/releases/tag/v0.7.148). Separate server and client packages are there too.
+2. Stop the server. Remove any `ForestRewrite.Server.dll` and `ForestRewrite.Client.dll` from its `Mods` folder and put `ForestRewrite.AllInOne.dll` there.
+3. Each player closes the game, removes any earlier Forest Rewrite DLL from their own `Mods` folder, and puts `ForestRewrite.AllInOne.dll` there.
+4. Start the server, then the games. Missing configuration files are created on first run.
+
+The log line `FOREST_ALL_IN_ONE role=server` or `role=client` shows which half started. To choose by hand, add `/forest_role server` or `/forest_role client` to the launch options. Do not keep a separate Forest Rewrite DLL next to the all-in-one file: it refuses to start if it finds one.
+
+Servers and players on 0.7.147 and 0.7.148 work together. Version 0.7.73 does not work with this version on the other side.
 
 The complete layout is made for world seed 355373694. The towers, Redwoods Hollow and the Depths only appear on that seed.
 

@@ -182,7 +182,7 @@ namespace ForestRewrite
 #else
         static Texture2D LoadForestBoardArt(string name)
         {
-            using(var input=typeof(ForestRewriteMod).Assembly.GetManifestResourceStream("ForestRewrite.Defaults."+name+".png"))
+            using(var input=ForestAssets.Assembly.GetManifestResourceStream("ForestRewrite.Defaults."+name+".png"))
             using(var bytes=new MemoryStream())
             {
                 if(input==null)throw new InvalidDataException("Missing forest board art "+name);

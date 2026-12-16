@@ -55,7 +55,7 @@ namespace ForestRewrite
                     string temp = path + "." + Guid.NewGuid().ToString("N") + ".part";
                     try
                     {
-                        using (var src = typeof(ForestRewriteMod).Assembly.GetManifestResourceStream("ForestRewrite.World." + resource))
+                        using (var src = ForestAssets.Assembly.GetManifestResourceStream("ForestRewrite.World." + resource))
                         using (var dst = File.Create(temp))
                             (src ?? throw new InvalidDataException("Missing world resource " + resource)).CopyTo(dst);
                         if (!Matches(temp)) throw new InvalidDataException("Invalid world resource " + resource);

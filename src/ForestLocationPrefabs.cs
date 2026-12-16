@@ -67,7 +67,7 @@ namespace ForestRewrite
             if (assetState != "starting") return;
             try
             {
-                var assembly = typeof(ForestLocationPrefabs).Assembly;
+                var assembly = ForestAssets.Assembly;
                 using (var reader = new StreamReader(assembly.GetManifestResourceStream("ForestRewrite.Locations.Catalog")))
                     catalog = reader.ReadToEnd().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                 if (catalog.Length == 0 || new HashSet<string>(catalog, StringComparer.Ordinal).Count != catalog.Length)

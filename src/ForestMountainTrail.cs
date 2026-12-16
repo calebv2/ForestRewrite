@@ -253,7 +253,7 @@ namespace ForestRewrite
 
         static string ReadTrailResource(string resource)
         {
-            using (var stream = typeof(ForestRewriteMod).Assembly.GetManifestResourceStream(resource))
+            using (var stream = ForestAssets.Assembly.GetManifestResourceStream(resource))
             {
                 if (stream == null) throw new InvalidDataException("Trail data is missing from this build.");
                 using (var reader = new StreamReader(stream)) return reader.ReadToEnd();

@@ -17,7 +17,7 @@ namespace ForestRewrite
             var ridge = new ForestBoundaryRidge(terrain);
             try
             {
-                using (var stream = typeof(ForestRewriteMod).Assembly.GetManifestResourceStream("ForestRewrite.BoundaryRidge"))
+                using (var stream = ForestAssets.Assembly.GetManifestResourceStream("ForestRewrite.BoundaryRidge"))
                     ridge.Apply(stream);
                 state.Ridge = ridge;
                 MelonLogger.Msg("FOREST_BOUNDARY_RIDGE_READY");

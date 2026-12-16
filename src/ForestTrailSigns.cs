@@ -179,7 +179,7 @@ namespace ForestRewrite
                 signs.Wood.SetFloat("_BumpScale", stockWood.GetFloat("_BumpScale"));
                 signs.Wood.EnableKeyword("_NORMALMAP");
             }
-            using (var stream = typeof(ForestRewriteMod).Assembly.GetManifestResourceStream(TrailSignTextureResource))
+            using (var stream = ForestAssets.Assembly.GetManifestResourceStream(TrailSignTextureResource))
             {
                 if (stream == null) throw new InvalidDataException("The sign lettering atlas is missing.");
                 using (var buffer = new MemoryStream())

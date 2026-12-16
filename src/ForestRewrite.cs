@@ -74,7 +74,7 @@ namespace ForestRewrite
     }
     public sealed partial class ForestRewriteMod : MelonMod
     {
-        internal const string ModVersion="0.7.147";
+        internal const string ModVersion="0.7.148";
         const string NativeCache="The Forest", Prefix="ForestRewrite-v6.2-";
         static Settings settings;
         static ForestLayout localLayout;
@@ -256,7 +256,7 @@ namespace ForestRewrite
         static string CacheHash(string content) {using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(content))).Replace("-","").Substring(0,20);}
         static void InstallMissingDefaults()
         {
-            EmbeddedDefaults.Install(directory,Assembly.GetExecutingAssembly(),path=>MelonLogger.Msg("FOREST_REWRITE_DEFAULT_INSTALLED "+path));
+            EmbeddedDefaults.Install(directory,ForestAssets.Assembly,path=>MelonLogger.Msg("FOREST_REWRITE_DEFAULT_INSTALLED "+path));
         }
 
         public override void OnInitializeMelon()
@@ -269,6 +269,13 @@ namespace ForestRewrite
 #endif
             try { RegisterForestDiscoveryMap(); }
             catch(Exception e) { MelonLogger.Error("FOREST_MAP_REGISTRATION_FAILED (saved player maps may not load): "+e); }
+#if FOREST_CLIENT
+            // A dedicated server running the client half would build the forest but never offer it, so players would see none.
+            if(Environment.GetCommandLineArgs().Any(value=>string.Equals(value,"/start_server",StringComparison.OrdinalIgnoreCase))) {
+                MelonLogger.Error("FOREST_WRONG_ROLE: this is a dedicated server, but only the Forest Rewrite client is installed. Use ForestRewrite.Server.dll or the all-in-one file here. The stock forest is used until then.");
+                return;
+            }
+#endif
             try {
                 InstallMissingDefaults();
                 localLayout=ParseForestLayout(layoutFileNames.Select(name=>File.ReadAllText(Path.Combine(directory,name))).ToArray());

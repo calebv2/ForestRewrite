@@ -74,7 +74,7 @@ namespace ForestRewrite
         static string ForestContentHash()
         {
             if (forestContentHash != null) return forestContentHash;
-            var assembly = typeof(ForestRewriteMod).Assembly;
+            var assembly = ForestAssets.Assembly;
             using (var sha = System.Security.Cryptography.SHA256.Create())
             {
                 var builder = new StringBuilder(TerrainRevision + "|" + HollowShapeRevision + "|" + WatchtowerRevision + "|" + DepthsRevision);
@@ -217,7 +217,56 @@ namespace ForestRewrite
             }
             if (knownForestServer || (seed == PinnedSeed && last?.Outcome != LayoutSyncOutcome.NotOffered))
                 return new LayoutSyncResult { Outcome = LayoutSyncOutcome.Mismatch, Reason = "Could not confirm the updated forest layout. Wait for the server to finish starting, then reconnect." };
+            if (last?.Outcome == LayoutSyncOutcome.NotOffered && await StockForestMissing(server, seed))
+                return await WaitForFirstForest(server, seed);
             return last ?? new LayoutSyncResult { Outcome = LayoutSyncOutcome.Unavailable, Reason = "no response" };
+        }
+
+        // A server with neither our layout nor the stock forest is still building one of them. The
+        // stock forest cannot load there either, and the game never asks twice, so falling back
+        // would leave the player without any forest until they rejoin. Keep asking instead.
+        static async Task<LayoutSyncResult> WaitForFirstForest(JoinedServerInfo server, int seed)
+        {
+            const int noticeAfter = 60;
+            MelonLogger.Msg($"FOREST_FIRST_BUILD_WAITING seed={seed}: the server has no forest yet. It will load here as soon as the server finishes building it.");
+            ShowForestNotice("This server is still building its forest.\nIt will appear here when it is ready.", 20);
+            for (int round = 1; ; round++)
+            {
+                await Task.Delay(5000);
+                if (!ReferenceEquals(server, JoinedServerInfo.Current))
+                    return new LayoutSyncResult { Outcome = LayoutSyncOutcome.Unavailable, Reason = "server changed" };
+                var offer = await GetJoinedForestLayout(server, seed);
+                if (offer.Outcome == LayoutSyncOutcome.Synced || offer.Outcome == LayoutSyncOutcome.Mismatch) return offer;
+                if (offer.Outcome == LayoutSyncOutcome.NotOffered && !await StockForestMissing(server, seed)) return offer;
+                if (round != noticeAfter) continue;
+                MelonLogger.Error("FOREST_FIRST_BUILD_MISSING: the server still has no forest after five minutes. " +
+                    "Its owner should check that the Forest Rewrite server half is running and look for FOREST_REWRITE_GENERATION_FAILED in the server log.");
+                ShowForestNotice("This server has not finished a forest.\nAsk its owner to check the server log\nfor Forest Rewrite errors.", 30);
+            }
+        }
+
+        // The game's own message display: readable in the headset and on the desktop.
+        static void ShowForestNotice(string text, float seconds)
+        {
+            var player = PlayerController.Current;
+            if (player && player.MessageDisplay) player.MessageDisplay.Display(text, seconds);
+        }
+
+        static async Task<bool> StockForestMissing(JoinedServerInfo server, int seed)
+        {
+            try
+            {
+                var request = WebRequest.CreateHttp(ForestCacheUri(server, CacheManager.GetCacheName("Forest Nodes " + NativeCache, null, seed)));
+                request.AllowAutoRedirect = false;
+                using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4)))
+                using (deadline.Token.Register(request.Abort))
+                using (await request.GetResponseAsync())
+                    return false;
+            }
+            catch (WebException error)
+            {
+                return (error.Response as HttpWebResponse)?.StatusCode == HttpStatusCode.NotFound;
+            }
         }
 
         static bool ValidSceneryKey(string key) =>

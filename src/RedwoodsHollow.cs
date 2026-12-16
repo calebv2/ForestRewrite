@@ -107,7 +107,7 @@ namespace ForestRewrite
         static GameObject HollowPrefab()
         {
             if(hollowPrefab)return hollowPrefab;
-            using(var stream=typeof(ForestRewriteMod).Assembly.GetManifestResourceStream("ForestRewrite.RedwoodsHollow"))
+            using(var stream=ForestAssets.Assembly.GetManifestResourceStream("ForestRewrite.RedwoodsHollow"))
             {
                 if(stream==null)throw new FileNotFoundException("Redwoods Hollow bundle");
                 var bundle=AssetBundle.LoadFromStream(stream);
