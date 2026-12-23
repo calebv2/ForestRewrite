@@ -74,7 +74,7 @@ namespace ForestRewrite
     }
     public sealed partial class ForestRewriteMod : MelonMod
     {
-        internal const string ModVersion="0.7.148";
+        internal const string ModVersion="0.7.150";
         const string NativeCache="The Forest", Prefix="ForestRewrite-v6.2-";
         static Settings settings;
         static ForestLayout localLayout;
@@ -161,6 +161,7 @@ namespace ForestRewrite
             ReportForestWork();
 #if FOREST_CLIENT
             UpdateForestDetail();
+            UpdateFarTrees();
             UpdateForestTownVisuals();
             return;
 #else

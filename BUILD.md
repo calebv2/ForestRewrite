@@ -1,10 +1,10 @@
-# Build Forest Rewrite 0.7.148
+# Build Forest Rewrite 0.7.150
 
 Build on Windows using PowerShell 7 and a Roslyn C# compiler with C# 8 or newer support. The build script takes the path to the .NET Framework distribution's `csc.exe` (the compiler in `Microsoft.Net.Compilers.Toolset/tasks/net472`, with its companion files).
 
 You need a compatible A Township Tale installation with the game's `A Township Tale_Data/Managed` folder, MelonLoader 0.7.3 with its `net35` assemblies, and SyncLib 1.1.1. Install SyncLib in the game's `Mods` directory or pass its location with `-SyncLibPath`.
 
-Download the matching 0.7.148 server or client package from [Releases](https://github.com/calebv2/ForestRewrite/releases/tag/v0.7.148) and unzip it. The compiler script copies the location bundle, prefab catalog and Redwoods Hollow bundle from that DLL and compiles the C# source here into both roles. If you already have the matching `att-locations` bundle, `prefab-names.txt` catalog and `redwoods-hollow` bundle, you can supply them directly with `-LocationBundle`, `-LocationCatalog` and `-HollowBundle` in place of `-ReleaseDll`.
+Download the matching 0.7.150 server or client package from [Releases](https://github.com/calebv2/ForestRewrite/releases/tag/v0.7.150) and unzip it. The compiler script copies the location bundle, prefab catalog and Redwoods Hollow bundle from that DLL and compiles the C# source here into both roles. If you already have the matching `att-locations` bundle, `prefab-names.txt` catalog and `redwoods-hollow` bundle, you can supply them directly with `-LocationBundle`, `-LocationCatalog` and `-HollowBundle` in place of `-ReleaseDll`.
 
 Run from the repository root:
 

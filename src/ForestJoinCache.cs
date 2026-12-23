@@ -17,6 +17,8 @@ using System.Threading;
 using Alta.Networking;
 using Alta.Utilities;
 #else
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Alta.Networking.Servers;
 #endif
 
@@ -491,6 +493,56 @@ namespace ForestRewrite
             finally { joinCacheFillRunning = false; }
             if (joinCacheFillDone && failed == 0 && built > 0) await PublishJoinCacheReadiness(owner);
         }
+        // The client drops old scenery after an update (RetireStaleForestScenery), but the server kept every older
+        // set: 5,774 files by Dec 19 2026. The game's web server re-checks every file in that folder about once a
+        // second, so leftovers cost processor time all day. Runs only once the current set is complete, and only
+        // removes this mod's own files for this server and world that carry another layout key.
+        static bool oldSceneryRetired;
+        static List<string> FindOldServerScenery(string folder, string staticKey, int serverId, int seed)
+        {
+            var old = new List<string>();
+            if (string.IsNullOrEmpty(staticKey) || !Directory.Exists(folder)) return old;
+            var pattern = new Regex("^" + serverId + " - (?:.+ - )?Forest (?:Static FR713|Join FR714)-([0-9A-F]{20}) - " + seed + @"(?:_backup)?\.cache$", RegexOptions.CultureInvariant);
+            foreach (string path in Directory.EnumerateFiles(folder, "*.cache", SearchOption.TopDirectoryOnly))
+            {
+                string name = Path.GetFileName(path);
+                var match = pattern.Match(name);
+                if (match.Success && match.Groups[1].Value != staticKey) old.Add(name);
+            }
+            return old;
+        }
+        static async Task RetireOldServerScenery(ForestGenerator owner, ServerHandler server, string folder)
+        {
+            if (oldSceneryRetired) return;
+            oldSceneryRetired = true;
+            int removed = 0, failed = 0;
+            try
+            {
+                string staticKey = For(owner).StaticKey;
+                int serverId = server.ServerInfo.Identifier, seed = Get<int>(owner, "seed");
+                var old = await Task.Run(() => FindOldServerScenery(folder, staticKey, serverId, seed));
+                foreach (var batch in old.Select((name, index) => new { name, index }).GroupBy(item => item.index / 25, item => item.name))
+                {
+                    if (!owner || !ReferenceEquals(server, ServerHandler.Current) || For(owner).StaticKey != staticKey) break;
+                    var names = batch.ToArray();
+                    int done = await Task.Run(() =>
+                    {
+                        int count = 0;
+                        foreach (string name in names)
+                        {
+                            try { File.Delete(Path.Combine(folder, name)); count++; }
+                            catch (IOException) { }
+                            catch (UnauthorizedAccessException) { }
+                        }
+                        return count;
+                    });
+                    removed += done; failed += names.Length - done;
+                    await Task.Delay(250);
+                }
+                MelonLogger.Msg("FOREST_OLD_SCENERY_REMOVED files=" + removed + " failed=" + failed + " keptKey=" + staticKey);
+            }
+            catch (Exception error) { MelonLogger.Warning("FOREST_OLD_SCENERY_REMOVE_FAILED removed=" + removed + ": " + error.GetBaseException().Message); }
+        }
         static async Task PublishJoinCacheReadiness(ForestGenerator owner)
         {
             try
@@ -515,6 +567,7 @@ namespace ForestRewrite
 
                 await manager.GetCache<InstructionSet>(readyName, () => Task.FromResult(new InstructionSet()));
                 MelonLogger.Msg("FOREST_JOIN_CACHE_OFFER chunks=" + names.Length + " marker=" + readyName);
+                _ = RetireOldServerScenery(owner, server, folder);
             }
             catch (Exception error) { MelonLogger.Warning("FOREST_JOIN_CACHE_OFFER_FAILED: " + error.GetBaseException().Message); }
         }

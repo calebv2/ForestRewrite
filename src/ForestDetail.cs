@@ -16,9 +16,9 @@ namespace ForestRewrite {
    public GameObject Root;public bool Small,Live=true;public uint Pick;
    public readonly List<Action> Undo=new List<Action>();
   }
-  static readonly string[] detailRows={"Small plants","Scenery shadows","Distant detail"};
-  static readonly string[][] detailChoices={new[]{"All","Half","None"},new[]{"On","Off"},new[]{"Full","Medium","Low"}};
-  static readonly int[] detailValues={0,0,0};
+  static readonly string[] detailRows={"Small plants","Scenery shadows","Distant detail","Far trees"};
+  static readonly string[][] detailChoices={new[]{"All","Half","None"},new[]{"On","Off"},new[]{"Full","Medium","Low"},new[]{"On","Off"}};
+  static readonly int[] detailValues={0,0,0,0};
   static readonly Dictionary<StaticEnvironmentPieceInstance,DetailPiece> detailPieces=new Dictionary<StaticEnvironmentPieceInstance,DetailPiece>();
   static readonly Queue<DetailPiece> detailQueue=new Queue<DetailPiece>();
   static bool detailLoaded,detailLegacyKeys=true;
@@ -34,24 +34,24 @@ namespace ForestRewrite {
    try {
     if(File.Exists(DetailFile))foreach(var line in File.ReadAllLines(DetailFile)) {
      var parts=line.Split('=');if(parts.Length!=2)continue;
-     int row=parts[0].Trim()=="plants"?0:parts[0].Trim()=="shadows"?1:parts[0].Trim()=="distance"?2:-1;
+     int row=parts[0].Trim()=="plants"?0:parts[0].Trim()=="shadows"?1:parts[0].Trim()=="distance"?2:parts[0].Trim()=="fartrees"?3:-1;
      if(row>=0 && int.TryParse(parts[1].Trim(),out int value))detailValues[row]=Mathf.Clamp(value,0,detailChoices[row].Length-1);
     }
-    // Lab only: "plants,shadows,distance", for example "2,1,2".
+    // Lab only: "plants,shadows,distance,fartrees", for example "2,1,2,1".
     var lab=Environment.GetEnvironmentVariable("FOREST_LAB_DETAIL");
     if(!string.IsNullOrEmpty(lab)) {
      var parts=lab.Split(',');
-     for(int i=0;i<parts.Length && i<3;i++)if(int.TryParse(parts[i],out int value))detailValues[i]=Mathf.Clamp(value,0,detailChoices[i].Length-1);
+     for(int i=0;i<parts.Length && i<detailValues.Length;i++)if(int.TryParse(parts[i],out int value))detailValues[i]=Mathf.Clamp(value,0,detailChoices[i].Length-1);
     }
    }catch(Exception e){MelonLogger.Warning("FOREST_DETAIL_LOAD_FAILED "+e.Message);}
    if(Environment.GetEnvironmentVariable("FOREST_LAB_DETAIL_MENU")=="1")detailMenuUntil=float.MaxValue;
    detailLabChange=Environment.GetEnvironmentVariable("FOREST_LAB_DETAIL_CHANGE")=="1";
-   MelonLogger.Msg($"FOREST_DETAIL plants={detailValues[0]} shadows={detailValues[1]} distance={detailValues[2]}");
+   MelonLogger.Msg($"FOREST_DETAIL plants={detailValues[0]} shadows={detailValues[1]} distance={detailValues[2]} fartrees={detailValues[3]}");
   }
   static void SaveForestDetail() {
    try {
     Directory.CreateDirectory(directory);
-    File.WriteAllLines(DetailFile,new[]{"plants="+detailValues[0],"shadows="+detailValues[1],"distance="+detailValues[2]});
+    File.WriteAllLines(DetailFile,new[]{"plants="+detailValues[0],"shadows="+detailValues[1],"distance="+detailValues[2],"fartrees="+detailValues[3]});
    }catch(Exception e){MelonLogger.Warning("FOREST_DETAIL_SAVE_FAILED "+e.Message);}
   }
 
@@ -115,6 +115,7 @@ namespace ForestRewrite {
    int count=detailChoices[row].Length;
    detailValues[row]=((detailValues[row]+step)%count+count)%count;
    SaveForestDetail();
+   if(row==3){MelonLogger.Msg("FOREST_DETAIL fartrees="+detailValues[3]);return;} // no scenery pieces to revisit
    detailQueue.Clear();
    foreach(var entry in detailPieces.Values)detailQueue.Enqueue(entry);
    detailHidden=detailShadows=detailLods=0;
@@ -200,7 +201,7 @@ namespace ForestRewrite {
     var back=GameObject.CreatePrimitive(PrimitiveType.Quad);
     UnityEngine.Object.Destroy(back.GetComponent<Collider>());
     back.name="Panel";back.transform.SetParent(detailMenu.transform,false);
-    back.transform.localPosition=new Vector3(0,0,.004f);back.transform.localScale=new Vector3(.52f,.26f,1);
+    back.transform.localPosition=new Vector3(0,0,.004f);back.transform.localScale=new Vector3(.52f,.3f,1);
     var paint=new Material(shader){color=new Color(.05f,.07f,.06f,.88f),renderQueue=4000};
     var panel=back.GetComponent<MeshRenderer>();panel.sharedMaterial=paint;
     panel.shadowCastingMode=ShadowCastingMode.Off;panel.receiveShadows=false;
